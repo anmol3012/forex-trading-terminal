@@ -1,0 +1,5 @@
+packages:
+  - "apps/terminal"
+  - "apps/admin"
+allowBuilds:
+  esbuild: set this to true or false

@@ -1,0 +1,25 @@
+[package]
+name = "forexpro-oms"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+forexpro-aggregator = { path = "../aggregator" }
+forexpro-domain = { path = "../domain" }
+forexpro-lp-core = { path = "../lp-core" }
+forexpro-risk = { path = "../risk" }
+rust_decimal.workspace = true
+rust_decimal_macros.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+forexpro-lp-sim = { path = "../lp-sim" }

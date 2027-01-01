@@ -1,0 +1,134 @@
+:root {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  font-family: Inter, system-ui, sans-serif;
+  background: #070b12;
+  color: #e2ecf7;
+  font-size: 13px;
+}
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.admin-shell {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #0d1522;
+  border: 1px solid #1e2d44;
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.card {
+  background: #0d1522;
+  border: 1px solid #1e2d44;
+  border-radius: 6px;
+  padding: 14px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 380px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #8ca0b8;
+}
+input {
+  background: #080d16;
+  border: 1px solid #1e2d44;
+  color: #e2ecf7;
+  padding: 7px 9px;
+  border-radius: 4px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 6px;
+  border-bottom: 1px solid #172235;
+  text-align: left;
+}
+th {
+  color: #8ca0b8;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.demo-tag {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 11px;
+}
+.btn-primary {
+  background: #38bdf8;
+  color: #06101d;
+  border: none;
+  padding: 9px 12px;
+  border-radius: 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-kill {
+  background: #ea3943;
+  color: #fff;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-safe {
+  background: #16c784;
+  color: #041d11;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-sec {
+  background: #131f33;
+  color: #e2ecf7;
+  border: 1px solid #1e2d44;
+  padding: 5px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ok {
+  color: #16c784;
+}
+.err {
+  color: #ff6b74;
+}
+.muted {
+  color: #8ca0b8;
+}

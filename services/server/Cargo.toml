@@ -1,0 +1,46 @@
+[package]
+name = "forexpro-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+argon2.workspace = true
+axum.workspace = true
+chrono.workspace = true
+data-encoding.workspace = true
+forexpro-aggregator = { path = "../../crates/aggregator" }
+forexpro-domain = { path = "../../crates/domain" }
+forexpro-lp-core = { path = "../../crates/lp-core" }
+forexpro-lp-sim = { path = "../../crates/lp-sim" }
+forexpro-oms = { path = "../../crates/oms" }
+forexpro-protocol = { path = "../../crates/protocol" }
+forexpro-risk = { path = "../../crates/risk" }
+futures-util.workspace = true
+hmac.workspace = true
+jsonwebtoken.workspace = true
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
+rand.workspace = true
+rust_decimal.workspace = true
+rust_decimal_macros.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio-tungstenite.workspace = true
+tower.workspace = true

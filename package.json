@@ -1,0 +1,24 @@
+{
+  "name": "forex-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ForexPro Terminal - Rust + Tauri Trading Platform (Demo Environment)",
+  "scripts": {
+    "dev:server": "cargo run -p forexpro-server",
+    "dev:terminal": "pnpm --filter @forexpro/terminal dev",
+    "dev:tauri": "pnpm --filter @forexpro/terminal tauri dev",
+    "dev:admin": "pnpm --filter @forexpro/admin dev",
+    "build:terminal": "pnpm --filter @forexpro/terminal build",
+    "build:admin": "pnpm --filter @forexpro/admin build",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test:terminal": "node --test apps/terminal/tests/terminal-contract.test.mjs",
+    "test:e2e:terminal": "node scripts/test_terminal_backend_e2e.mjs",
+    "fmt:rust": "cargo fmt --all -- --check",
+    "check:rust": "cargo clippy --workspace --all-targets -- -D warnings",
+    "test:rust": "cargo test --workspace --exclude forexpro-trading-terminal",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "openapi:dump": "cargo run -p forexpro-server -- --dump-openapi"
+  }
+}

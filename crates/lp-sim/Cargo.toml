@@ -1,0 +1,20 @@
+[package]
+name = "forexpro-lp-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+forexpro-domain = { path = "../domain" }
+forexpro-lp-core = { path = "../lp-core" }
+rand.workspace = true
+rust_decimal.workspace = true
+rust_decimal_macros.workspace = true
+tokio.workspace = true
+uuid.workspace = true
