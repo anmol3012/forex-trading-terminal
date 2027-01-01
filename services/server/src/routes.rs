@@ -1255,6 +1255,6 @@ pub async fn admin_audit_log(
             created_at: a.created_at,
         })
         .collect();
-    entries.sort_by(|a, b| b.id.cmp(&a.id));
+    entries.sort_by_key(|a| std::cmp::Reverse(a.id));
     Ok(Json(entries))
 }

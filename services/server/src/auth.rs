@@ -358,7 +358,7 @@ impl AuthService {
             .filter(|s| s.user_id.as_str() == user_id && s.revoked_at.is_none())
             .cloned()
             .collect();
-        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        out.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         out
     }
 

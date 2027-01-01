@@ -574,12 +574,12 @@ mod tests {
         let mut saw_fill = false;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
         while tokio::time::Instant::now() < deadline {
-            if let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_millis(300), rx.recv()).await {
-                if let LpEvent::OrderFilled { cl_ord_id, .. } = ev {
-                    if cl_ord_id.as_str() == "cl_1" {
-                        saw_fill = true;
-                        break;
-                    }
+            if let Ok(Ok(LpEvent::OrderFilled { cl_ord_id, .. })) =
+                tokio::time::timeout(Duration::from_millis(300), rx.recv()).await
+            {
+                if cl_ord_id.as_str() == "cl_1" {
+                    saw_fill = true;
+                    break;
                 }
             }
         }
@@ -650,12 +650,12 @@ mod tests {
         let mut saw_reject = false;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
         while tokio::time::Instant::now() < deadline {
-            if let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_millis(300), rx.recv()).await {
-                if let LpEvent::OrderRejected { cl_ord_id, .. } = ev {
-                    if cl_ord_id.as_str() == "cl_rej" {
-                        saw_reject = true;
-                        break;
-                    }
+            if let Ok(Ok(LpEvent::OrderRejected { cl_ord_id, .. })) =
+                tokio::time::timeout(Duration::from_millis(300), rx.recv()).await
+            {
+                if cl_ord_id.as_str() == "cl_rej" {
+                    saw_reject = true;
+                    break;
                 }
             }
         }

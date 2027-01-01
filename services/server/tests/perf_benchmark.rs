@@ -62,7 +62,7 @@ async fn measure_tick_throughput_and_internal_order_latency(
         ..Default::default()
     }));
     lp.connect().await?;
-    lp.subscribe(&[eurusd.symbol.clone()]).await?;
+    lp.subscribe(std::slice::from_ref(&eurusd.symbol)).await?;
 
     let router = Arc::new(SmartOrderRouter::new(vec![lp.clone()]));
     router.mark_connected(lp.id(), true).await;

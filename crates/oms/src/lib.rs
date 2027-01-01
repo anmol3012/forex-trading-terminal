@@ -1139,7 +1139,7 @@ impl OrderManagementSystem {
             .filter(|o| o.account_id.as_str() == account_id)
             .cloned()
             .collect();
-        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        out.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         out
     }
 
@@ -1166,7 +1166,7 @@ impl OrderManagementSystem {
             })
             .cloned()
             .collect();
-        out.sort_by(|a, b| b.opened_at.cmp(&a.opened_at));
+        out.sort_by_key(|a| std::cmp::Reverse(a.opened_at));
         out
     }
 
@@ -1199,7 +1199,7 @@ impl OrderManagementSystem {
             .filter(|e| e.account_id.as_str() == account_id)
             .cloned()
             .collect();
-        out.sort_by(|a, b| b.executed_at.cmp(&a.executed_at));
+        out.sort_by_key(|a| std::cmp::Reverse(a.executed_at));
         out
     }
 
