@@ -39,8 +39,31 @@ interface AuditEntry {
   created_at: string;
 }
 
+const RENDER_DEFAULT_API = "https://forex-trading-terminal.onrender.com";
+
+function defaultApiBase(): string {
+  const envBase = (
+    import.meta as { env?: Record<string, string | undefined> }
+  ).env?.VITE_API_BASE;
+  if (envBase && envBase.trim()) {
+    return envBase.trim().replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const { hostname, protocol } = window.location;
+    if (
+      protocol !== "tauri:" &&
+      hostname !== "localhost" &&
+      hostname !== "127.0.0.1" &&
+      hostname !== "tauri.localhost"
+    ) {
+      return RENDER_DEFAULT_API;
+    }
+  }
+  return "http://127.0.0.1:8080";
+}
+
 export function App() {
-  const [apiBase, setApiBase] = useState("http://127.0.0.1:8080");
+  const [apiBase, setApiBase] = useState(defaultApiBase);
   const [email, setEmail] = useState("admin@demo.forexpro.local");
   const [password, setPassword] = useState("DemoAdmin#2026");
   const [token, setToken] = useState<string | null>(null);

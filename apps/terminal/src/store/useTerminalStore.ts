@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { apiClient } from "../api/client";
+import { apiClient, defaultApiBase } from "../api/client";
 import type {
   AccountSummary,
   AuthTokensResponse,
@@ -96,7 +96,7 @@ const savedFavs = (() => {
 })();
 
 export const useTerminalStore = create<TerminalState>((set, get) => ({
-  apiBase: "http://127.0.0.1:8080",
+  apiBase: defaultApiBase(),
   accessToken: null,
   refreshToken: null,
   challengeToken: null,

@@ -7,12 +7,35 @@ declare global {
   }
 }
 
+const RENDER_DEFAULT_API = "https://forex-trading-terminal.onrender.com";
+
+export function defaultApiBase(): string {
+  const envBase = (
+    import.meta as { env?: Record<string, string | undefined> }
+  ).env?.VITE_API_BASE;
+  if (envBase && envBase.trim()) {
+    return envBase.trim().replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const { hostname, protocol } = window.location;
+    if (
+      protocol !== "tauri:" &&
+      hostname !== "localhost" &&
+      hostname !== "127.0.0.1" &&
+      hostname !== "tauri.localhost"
+    ) {
+      return RENDER_DEFAULT_API;
+    }
+  }
+  return "http://127.0.0.1:8080";
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 }
 
 export class ApiClient {
-  private apiBase = "http://127.0.0.1:8080";
+  private apiBase = defaultApiBase();
   private accessToken: string | null = null;
   private browserWs: WebSocket | null = null;
 
