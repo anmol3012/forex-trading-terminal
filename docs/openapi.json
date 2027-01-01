@@ -3,59 +3,144 @@
   "info": {
     "title": "ForexPro Terminal Public API",
     "description": "API-first Forex Trading Platform REST & WebSocket contract (DEMO environment only). Shared by Desktop Trading Terminal, Web Admin Panel, and future Mobile Clients.",
+    "contact": {
+      "name": "Diin Technologies Pvt. Ltd. Candidate"
+    },
+    "license": {
+      "name": "PROPRIETARY",
+      "identifier": "PROPRIETARY"
+    },
     "version": "1.0.0"
   },
   "paths": {
-    "/api/v1/health": {
+    "/api/v1/account": {
       "get": {
-        "tags": ["System"],
-        "summary": "Service and database readiness probe",
+        "tags": [
+          "Account"
+        ],
+        "operationId": "get_account",
         "responses": {
           "200": {
-            "description": "Service ready",
+            "description": "Account summary",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/HealthStatusDto" }
-              }
-            }
-          },
-          "503": {
-            "description": "Dependency not ready",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/HealthStatusDto" }
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummaryDto"
+                }
               }
             }
           }
         }
       }
     },
-    "/api/v1/auth/login": {
-      "post": {
-        "tags": ["Auth"],
-        "summary": "Sign in with email and password",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/LoginRequest" }
-            }
-          }
-        },
+    "/api/v1/admin/audit-log": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_audit_log",
         "responses": {
           "200": {
-            "description": "Login succeeded or 2FA required",
+            "description": "Audit log entries",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/LoginResponse" }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/instruments/{symbol}": {
+      "patch": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_update_instrument",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "description": "Instrument symbol",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInstrumentAdminRequest"
               }
             }
           },
-          "401": {
-            "description": "Invalid credentials",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Instrument updated",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiErrorBody" }
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/kill-switch": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_kill_switch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KillSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kill switch updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/overview": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_overview",
+        "responses": {
+          "200": {
+            "description": "Admin risk & LP overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
               }
             }
           }
@@ -64,46 +149,78 @@
     },
     "/api/v1/auth/2fa": {
       "post": {
-        "tags": ["Auth"],
-        "summary": "Verify TOTP 2FA code",
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "verify_2fa",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/Verify2faRequest" }
+              "schema": {
+                "$ref": "#/components/schemas/Verify2faRequest"
+              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
             "description": "2FA verified",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuthTokensResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid 2FA code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
               }
             }
           }
         }
       }
     },
-    "/api/v1/auth/refresh": {
+    "/api/v1/auth/login": {
       "post": {
-        "tags": ["Auth"],
-        "summary": "Rotate refresh token and issue new access token",
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "login",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/RefreshTokenRequest" }
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
-            "description": "Tokens rotated",
+            "description": "Login succeeded or 2FA required",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuthTokensResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
               }
             }
           }
@@ -112,100 +229,61 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "tags": ["Auth"],
-        "summary": "Revoke current device session",
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logout",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/LogoutRequest" }
+              "schema": {
+                "$ref": "#/components/schemas/LogoutRequest"
+              }
             }
-          }
+          },
+          "required": true
         },
-        "responses": { "204": { "description": "Logged out" } }
-      }
-    },
-    "/api/v1/me": {
-      "get": {
-        "tags": ["Sessions"],
-        "summary": "Get authenticated user profile",
         "responses": {
-          "200": {
-            "description": "Current profile",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/UserProfileDto" }
-              }
-            }
+          "204": {
+            "description": "Logged out"
           }
         }
       }
     },
-    "/api/v1/sessions": {
-      "get": {
-        "tags": ["Sessions"],
-        "summary": "List active device sessions",
-        "responses": {
-          "200": {
-            "description": "Active sessions",
-            "content": {
-              "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/SessionDto" } }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sessions/{id}": {
-      "delete": {
-        "tags": ["Sessions"],
-        "summary": "Remote logout a device session",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "204": { "description": "Session revoked" } }
-      }
-    },
-    "/api/v1/devices/push-token": {
+    "/api/v1/auth/refresh": {
       "post": {
-        "tags": ["Sessions"],
-        "summary": "Register mobile push notification token",
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "refresh_token",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/RegisterPushTokenRequest" }
-            }
-          }
-        },
-        "responses": { "204": { "description": "Registered" } }
-      }
-    },
-    "/api/v1/instruments": {
-      "get": {
-        "tags": ["MarketData"],
-        "summary": "List tradable instruments",
-        "responses": {
-          "200": {
-            "description": "Tradable instruments",
-            "content": {
-              "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/InstrumentDto" } }
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenRequest"
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v1/quotes": {
-      "get": {
-        "tags": ["MarketData"],
-        "summary": "Get latest aggregated quotes",
+          },
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "Latest quotes",
+            "description": "Tokens rotated",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/QuoteDto" } }
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokensResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid refresh token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
               }
             }
           }
@@ -214,19 +292,242 @@
     },
     "/api/v1/candles": {
       "get": {
-        "tags": ["MarketData"],
-        "summary": "Get historical OHLCV candles",
+        "tags": [
+          "MarketData"
+        ],
+        "operationId": "list_candles",
         "parameters": [
-          { "name": "symbol", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "timeframe", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } }
+          {
+            "name": "symbol",
+            "in": "query",
+            "description": "Instrument symbol e.g. EURUSD",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeframe",
+            "in": "query",
+            "description": "M1, M5, M15, H1, H4, D1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of candles",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "OHLCV candles",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CandleDto" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CandleDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/push-token": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "operationId": "register_push_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPushTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Push token registered"
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "readyz",
+        "responses": {
+          "200": {
+            "description": "Service & database readiness",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "get_history",
+        "responses": {
+          "200": {
+            "description": "Trade execution history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExecutionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instruments": {
+      "get": {
+        "tags": [
+          "MarketData"
+        ],
+        "operationId": "list_instruments",
+        "responses": {
+          "200": {
+            "description": "Tradable instruments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstrumentDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "description": "Current profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "list_orders",
+        "responses": {
+          "200": {
+            "description": "Order history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "place_order",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique idempotency key per order intent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Order accepted by OMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOrderAcceptedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Risk check rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
               }
             }
           }
@@ -235,71 +536,28 @@
     },
     "/api/v1/orders/preview": {
       "post": {
-        "tags": ["Orders"],
-        "summary": "Pre-trade margin and cost check",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/OrderPreviewRequest" }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Preview result",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/OrderPreviewResponse" }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/orders": {
-      "post": {
-        "tags": ["Orders"],
-        "summary": "Place order with Idempotency-Key",
-        "parameters": [
-          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        "tags": [
+          "Orders"
         ],
+        "operationId": "preview_order",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/PlaceOrderRequest" }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Order accepted",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/PlaceOrderAcceptedResponse" }
+              "schema": {
+                "$ref": "#/components/schemas/OrderPreviewRequest"
               }
             }
           },
-          "422": {
-            "description": "Risk rejected",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiErrorBody" }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": ["Orders"],
-        "summary": "List orders",
+          "required": true
+        },
         "responses": {
           "200": {
-            "description": "Orders",
+            "description": "Margin & cost preview",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/OrderDto" } }
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPreviewResponse"
+                }
               }
             }
           }
@@ -308,53 +566,130 @@
     },
     "/api/v1/orders/{id}": {
       "get": {
-        "tags": ["Orders"],
-        "summary": "Get order by ID",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": {
-          "200": {
-            "description": "Order",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrderDto" } } }
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "get_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Order ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
-        }
-      },
-      "patch": {
-        "tags": ["Orders"],
-        "summary": "Modify pending order",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModifyOrderRequest" } } }
-        },
+        ],
         "responses": {
           "200": {
-            "description": "Updated order",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrderDto" } } }
+            "description": "Order details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
           }
         }
       },
       "delete": {
-        "tags": ["Orders"],
-        "summary": "Cancel pending order",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "cancel_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Order ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Cancelled order",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrderDto" } } }
+            "description": "Order cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "modify_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Order ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Order modified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/positions": {
       "get": {
-        "tags": ["Positions"],
-        "summary": "List open positions with live unrealized P&L",
+        "tags": [
+          "Positions"
+        ],
+        "operationId": "list_positions",
         "responses": {
           "200": {
-            "description": "Open positions",
+            "description": "Open positions with live P&L",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PositionDto" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PositionDto"
+                  }
+                }
               }
             }
           }
@@ -363,141 +698,170 @@
     },
     "/api/v1/positions/{id}": {
       "patch": {
-        "tags": ["Positions"],
-        "summary": "Modify position SL/TP",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "tags": [
+          "Positions"
+        ],
+        "operationId": "modify_position",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Position ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModifyPositionRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyPositionRequest"
+              }
+            }
+          },
+          "required": true
         },
         "responses": {
           "200": {
-            "description": "Updated position",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PositionDto" } } }
+            "description": "Position SL/TP updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionDto"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/positions/{id}/close": {
       "post": {
-        "tags": ["Positions"],
-        "summary": "Close position (full or partial volume)",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "tags": [
+          "Positions"
+        ],
+        "operationId": "close_position",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Position ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ClosePositionRequest" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePositionRequest"
+              }
+            }
+          },
+          "required": true
         },
         "responses": {
           "202": {
             "description": "Close order accepted",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/PlaceOrderAcceptedResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOrderAcceptedResponse"
+                }
               }
             }
           }
         }
       }
     },
-    "/api/v1/account": {
+    "/api/v1/quotes": {
       "get": {
-        "tags": ["Account"],
-        "summary": "Get account balance, equity, margin",
+        "tags": [
+          "MarketData"
+        ],
+        "operationId": "list_quotes",
         "responses": {
           "200": {
-            "description": "Account summary",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccountSummaryDto" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/history": {
-      "get": {
-        "tags": ["Account"],
-        "summary": "Get trade execution history",
-        "responses": {
-          "200": {
-            "description": "Executions",
+            "description": "Latest aggregated quotes",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ExecutionDto" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuoteDto"
+                  }
+                }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "operationId": "list_sessions",
+        "responses": {
+          "200": {
+            "description": "Active sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "Sessions"
+        ],
+        "operationId": "delete_session",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Session ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session revoked"
           }
         }
       }
     },
     "/api/v1/statements": {
       "get": {
-        "tags": ["Account"],
-        "summary": "Get statement data",
+        "tags": [
+          "Account"
+        ],
+        "operationId": "get_statements",
         "responses": {
           "200": {
-            "description": "Statement",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StatementResponse" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/overview": {
-      "get": {
-        "tags": ["Admin"],
-        "summary": "Admin risk, LP status, and symbol exposure overview",
-        "responses": {
-          "200": {
-            "description": "Admin overview",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminOverviewDto" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/kill-switch": {
-      "post": {
-        "tags": ["Admin"],
-        "summary": "Enable or disable global kill switch",
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KillSwitchRequest" } } }
-        },
-        "responses": {
-          "200": {
-            "description": "Updated overview",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminOverviewDto" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/instruments/{symbol}": {
-      "patch": {
-        "tags": ["Admin"],
-        "summary": "Update symbol trading status, markup, or max lot",
-        "parameters": [{ "name": "symbol", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/UpdateInstrumentAdminRequest" }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Updated instrument",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InstrumentDto" } } }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/audit-log": {
-      "get": {
-        "tags": ["Admin"],
-        "summary": "List administrative and system audit log entries",
-        "responses": {
-          "200": {
-            "description": "Audit logs",
+            "description": "Account statement summary",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/AuditLogDto" } }
+                "schema": {
+                  "$ref": "#/components/schemas/StatementResponse"
+                }
               }
             }
           }
@@ -506,421 +870,1220 @@
     }
   },
   "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
-      }
-    },
     "schemas": {
+      "AccountSummaryDto": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "environment",
+          "currency",
+          "leverage",
+          "balance",
+          "equity",
+          "margin_used",
+          "free_margin",
+          "margin_level_pct",
+          "unrealized_pnl",
+          "status"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "equity": {
+            "type": "string"
+          },
+          "free_margin": {
+            "type": "string"
+          },
+          "leverage": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "margin_level_pct": {
+            "type": "string"
+          },
+          "margin_used": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "unrealized_pnl": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminOverviewDto": {
+        "type": "object",
+        "required": [
+          "environment",
+          "global_kill_switch",
+          "max_total_exposure_lots",
+          "max_price_deviation_points",
+          "max_orders_per_minute",
+          "stale_quote_max_age_ms",
+          "lp_statuses",
+          "symbol_exposure"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "global_kill_switch": {
+            "type": "boolean"
+          },
+          "lp_statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LpStatusDto"
+            }
+          },
+          "max_orders_per_minute": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_price_deviation_points": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_total_exposure_lots": {
+            "type": "string"
+          },
+          "stale_quote_max_age_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "symbol_exposure": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SymbolExposureDto"
+            }
+          }
+        }
+      },
+      "ApiErrorBody": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ApiErrorDetail"
+          }
+        }
+      },
+      "ApiErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditLogDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "target_type",
+          "details_json",
+          "created_at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "details_json": {},
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_type": {
+            "type": "string"
+          }
+        }
+      },
+      "AuthTokensResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in",
+          "environment"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "refresh_token": {
+            "type": "string"
+          }
+        }
+      },
+      "CandleDto": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "timeframe",
+          "open_time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "properties": {
+          "close": {
+            "type": "string"
+          },
+          "high": {
+            "type": "string"
+          },
+          "low": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          },
+          "open_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "timeframe": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ClosePositionRequest": {
+        "type": "object",
+        "properties": {
+          "volume": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0.05"
+          }
+        }
+      },
+      "ExecutionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "order_id",
+          "symbol",
+          "side",
+          "volume",
+          "price",
+          "commission",
+          "executed_at"
+        ],
+        "properties": {
+          "commission": {
+            "type": "string"
+          },
+          "executed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "string"
+          }
+        }
+      },
       "HealthStatusDto": {
         "type": "object",
-        "required": ["status", "database", "lp_connected", "environment", "ts"],
+        "required": [
+          "status",
+          "database",
+          "lp_connected",
+          "environment",
+          "ts"
+        ],
         "properties": {
-          "status": { "type": "string" },
-          "database": { "type": "string" },
-          "lp_connected": { "type": "boolean" },
-          "environment": { "type": "string" },
-          "ts": { "type": "string", "format": "date-time" }
+          "database": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "lp_connected": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InstrumentDto": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "base_currency",
+          "quote_currency",
+          "digits",
+          "pip_size",
+          "contract_size",
+          "min_lot",
+          "max_lot",
+          "lot_step",
+          "markup_points",
+          "swap_long",
+          "swap_short",
+          "trading_enabled"
+        ],
+        "properties": {
+          "base_currency": {
+            "type": "string"
+          },
+          "contract_size": {
+            "type": "string",
+            "example": "100000"
+          },
+          "digits": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lot_step": {
+            "type": "string",
+            "example": "0.01"
+          },
+          "markup_points": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_lot": {
+            "type": "string",
+            "example": "50.00"
+          },
+          "min_lot": {
+            "type": "string",
+            "example": "0.01"
+          },
+          "pip_size": {
+            "type": "string",
+            "example": "0.0001"
+          },
+          "quote_currency": {
+            "type": "string"
+          },
+          "swap_long": {
+            "type": "string",
+            "example": "-4.50"
+          },
+          "swap_short": {
+            "type": "string",
+            "example": "1.20"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "trading_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "KillSwitchRequest": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "reason"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "device_name",
+          "platform"
+        ],
+        "properties": {
+          "device_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": [
+          "requires_2fa",
+          "environment"
+        ],
+        "properties": {
+          "access_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "challenge_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "refresh_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requires_2fa": {
+            "type": "boolean"
+          }
         }
       },
       "LogoutRequest": {
         "type": "object",
         "properties": {
-          "refresh_token": { "type": ["string", "null"] }
+          "refresh_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
-      "ApiErrorDetail": {
+      "LpStatusDto": {
         "type": "object",
-        "required": ["code", "message", "request_id"],
+        "required": [
+          "lp_id",
+          "connected",
+          "fill_ratio_pct",
+          "avg_latency_ms",
+          "active_symbols"
+        ],
         "properties": {
-          "code": { "type": "string" },
-          "message": { "type": "string" },
-          "request_id": { "type": "string" }
-        }
-      },
-      "ApiErrorBody": {
-        "type": "object",
-        "required": ["error"],
-        "properties": {
-          "error": { "$ref": "#/components/schemas/ApiErrorDetail" }
-        }
-      },
-      "LoginRequest": {
-        "type": "object",
-        "required": ["email", "password", "device_name", "platform"],
-        "properties": {
-          "email": { "type": "string" },
-          "password": { "type": "string" },
-          "device_name": { "type": "string" },
-          "platform": { "type": "string" }
-        }
-      },
-      "LoginResponse": {
-        "type": "object",
-        "required": ["requires_2fa", "environment"],
-        "properties": {
-          "requires_2fa": { "type": "boolean" },
-          "challenge_token": { "type": ["string", "null"] },
-          "access_token": { "type": ["string", "null"] },
-          "refresh_token": { "type": ["string", "null"] },
-          "expires_in": { "type": ["integer", "null"] },
-          "environment": { "type": "string" }
-        }
-      },
-      "Verify2faRequest": {
-        "type": "object",
-        "required": ["challenge_token", "code"],
-        "properties": {
-          "challenge_token": { "type": "string" },
-          "code": { "type": "string" }
-        }
-      },
-      "RefreshTokenRequest": {
-        "type": "object",
-        "required": ["refresh_token"],
-        "properties": { "refresh_token": { "type": "string" } }
-      },
-      "AuthTokensResponse": {
-        "type": "object",
-        "required": ["access_token", "refresh_token", "expires_in", "environment"],
-        "properties": {
-          "access_token": { "type": "string" },
-          "refresh_token": { "type": "string" },
-          "expires_in": { "type": "integer" },
-          "environment": { "type": "string" }
-        }
-      },
-      "UserProfileDto": {
-        "type": "object",
-        "required": ["id", "email", "role", "user_group", "totp_enabled", "environment", "account_id"],
-        "properties": {
-          "id": { "type": "string" },
-          "email": { "type": "string" },
-          "role": { "type": "string" },
-          "user_group": { "type": "string" },
-          "totp_enabled": { "type": "boolean" },
-          "environment": { "type": "string" },
-          "account_id": { "type": "string" }
-        }
-      },
-      "SessionDto": {
-        "type": "object",
-        "required": ["id", "device_name", "platform", "last_seen_at", "created_at", "current"],
-        "properties": {
-          "id": { "type": "string" },
-          "device_name": { "type": "string" },
-          "platform": { "type": "string" },
-          "last_seen_at": { "type": "string", "format": "date-time" },
-          "created_at": { "type": "string", "format": "date-time" },
-          "current": { "type": "boolean" }
-        }
-      },
-      "RegisterPushTokenRequest": {
-        "type": "object",
-        "required": ["device_id", "push_token", "platform"],
-        "properties": {
-          "device_id": { "type": "string" },
-          "push_token": { "type": "string" },
-          "platform": { "type": "string" }
-        }
-      },
-      "InstrumentDto": {
-        "type": "object",
-        "required": ["symbol", "base_currency", "quote_currency", "digits", "pip_size", "contract_size", "min_lot", "max_lot", "lot_step", "markup_points", "swap_long", "swap_short", "trading_enabled"],
-        "properties": {
-          "symbol": { "type": "string" },
-          "base_currency": { "type": "string" },
-          "quote_currency": { "type": "string" },
-          "digits": { "type": "integer" },
-          "pip_size": { "type": "string" },
-          "contract_size": { "type": "string" },
-          "min_lot": { "type": "string" },
-          "max_lot": { "type": "string" },
-          "lot_step": { "type": "string" },
-          "markup_points": { "type": "integer" },
-          "swap_long": { "type": "string" },
-          "swap_short": { "type": "string" },
-          "trading_enabled": { "type": "boolean" }
-        }
-      },
-      "QuoteDto": {
-        "type": "object",
-        "required": ["symbol", "bid", "ask", "spread_points", "high_24h", "low_24h", "stale", "ts"],
-        "properties": {
-          "symbol": { "type": "string" },
-          "bid": { "type": "string" },
-          "ask": { "type": "string" },
-          "spread_points": { "type": "integer" },
-          "high_24h": { "type": "string" },
-          "low_24h": { "type": "string" },
-          "stale": { "type": "boolean" },
-          "ts": { "type": "string", "format": "date-time" }
-        }
-      },
-      "CandleDto": {
-        "type": "object",
-        "required": ["symbol", "timeframe", "open_time", "open", "high", "low", "close", "volume"],
-        "properties": {
-          "symbol": { "type": "string" },
-          "timeframe": { "type": "string" },
-          "open_time": { "type": "string", "format": "date-time" },
-          "open": { "type": "string" },
-          "high": { "type": "string" },
-          "low": { "type": "string" },
-          "close": { "type": "string" },
-          "volume": { "type": "integer" }
-        }
-      },
-      "OrderPreviewRequest": {
-        "type": "object",
-        "required": ["symbol", "side", "type", "volume"],
-        "properties": {
-          "symbol": { "type": "string" },
-          "side": { "type": "string" },
-          "type": { "type": "string" },
-          "volume": { "type": "string" },
-          "price": { "type": ["string", "null"] }
-        }
-      },
-      "OrderPreviewResponse": {
-        "type": "object",
-        "required": ["symbol", "estimated_price", "required_margin", "free_margin_after", "estimated_commission", "allowed"],
-        "properties": {
-          "symbol": { "type": "string" },
-          "estimated_price": { "type": "string" },
-          "required_margin": { "type": "string" },
-          "free_margin_after": { "type": "string" },
-          "estimated_commission": { "type": "string" },
-          "allowed": { "type": "boolean" },
-          "reject_reason": { "type": ["string", "null"] }
-        }
-      },
-      "PlaceOrderRequest": {
-        "type": "object",
-        "required": ["symbol", "side", "type", "volume"],
-        "properties": {
-          "symbol": { "type": "string" },
-          "side": { "type": "string" },
-          "type": { "type": "string" },
-          "time_in_force": { "type": "string" },
-          "volume": { "type": "string" },
-          "limit_price": { "type": ["string", "null"] },
-          "stop_price": { "type": ["string", "null"] },
-          "max_slippage_points": { "type": ["integer", "null"] },
-          "stop_loss": { "type": ["string", "null"] },
-          "take_profit": { "type": ["string", "null"] }
-        }
-      },
-      "PlaceOrderAcceptedResponse": {
-        "type": "object",
-        "required": ["order_id", "status"],
-        "properties": {
-          "order_id": { "type": "string" },
-          "status": { "type": "string" }
+          "active_symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "avg_latency_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "fill_ratio_pct": {
+            "type": "string"
+          },
+          "lp_id": {
+            "type": "string"
+          }
         }
       },
       "ModifyOrderRequest": {
         "type": "object",
         "properties": {
-          "limit_price": { "type": ["string", "null"] },
-          "stop_price": { "type": ["string", "null"] },
-          "stop_loss": { "type": ["string", "null"] },
-          "take_profit": { "type": ["string", "null"] }
-        }
-      },
-      "OrderDto": {
-        "type": "object",
-        "required": ["id", "client_order_id", "symbol", "side", "type", "time_in_force", "volume", "filled_volume", "status", "created_at", "updated_at"],
-        "properties": {
-          "id": { "type": "string" },
-          "client_order_id": { "type": "string" },
-          "symbol": { "type": "string" },
-          "side": { "type": "string" },
-          "type": { "type": "string" },
-          "time_in_force": { "type": "string" },
-          "volume": { "type": "string" },
-          "filled_volume": { "type": "string" },
-          "limit_price": { "type": ["string", "null"] },
-          "stop_price": { "type": ["string", "null"] },
-          "stop_loss": { "type": ["string", "null"] },
-          "take_profit": { "type": ["string", "null"] },
-          "avg_fill_price": { "type": ["string", "null"] },
-          "status": { "type": "string" },
-          "reject_reason": { "type": ["string", "null"] },
-          "created_at": { "type": "string", "format": "date-time" },
-          "updated_at": { "type": "string", "format": "date-time" }
-        }
-      },
-      "PositionDto": {
-        "type": "object",
-        "required": ["id", "symbol", "side", "volume", "open_price", "current_price", "unrealized_pnl", "realized_pnl", "swap", "status", "opened_at"],
-        "properties": {
-          "id": { "type": "string" },
-          "symbol": { "type": "string" },
-          "side": { "type": "string" },
-          "volume": { "type": "string" },
-          "open_price": { "type": "string" },
-          "current_price": { "type": "string" },
-          "stop_loss": { "type": ["string", "null"] },
-          "take_profit": { "type": ["string", "null"] },
-          "unrealized_pnl": { "type": "string" },
-          "realized_pnl": { "type": "string" },
-          "swap": { "type": "string" },
-          "status": { "type": "string" },
-          "opened_at": { "type": "string", "format": "date-time" },
-          "closed_at": { "type": ["string", "null"], "format": "date-time" }
+          "limit_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop_loss": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "take_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "ModifyPositionRequest": {
         "type": "object",
         "properties": {
-          "stop_loss": { "type": ["string", "null"] },
-          "take_profit": { "type": ["string", "null"] }
+          "stop_loss": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "take_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
-      "ClosePositionRequest": {
+      "OrderDto": {
         "type": "object",
-        "properties": { "volume": { "type": ["string", "null"] } }
-      },
-      "AccountSummaryDto": {
-        "type": "object",
-        "required": ["account_id", "environment", "currency", "leverage", "balance", "equity", "margin_used", "free_margin", "margin_level_pct", "unrealized_pnl", "status"],
+        "required": [
+          "id",
+          "client_order_id",
+          "symbol",
+          "side",
+          "type",
+          "time_in_force",
+          "volume",
+          "filled_volume",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
         "properties": {
-          "account_id": { "type": "string" },
-          "environment": { "type": "string" },
-          "currency": { "type": "string" },
-          "leverage": { "type": "integer" },
-          "balance": { "type": "string" },
-          "equity": { "type": "string" },
-          "margin_used": { "type": "string" },
-          "free_margin": { "type": "string" },
-          "margin_level_pct": { "type": "string" },
-          "unrealized_pnl": { "type": "string" },
-          "status": { "type": "string" }
+          "avg_fill_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_order_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "filled_volume": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limit_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reject_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "side": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stop_loss": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "take_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_in_force": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "volume": {
+            "type": "string"
+          }
         }
       },
-      "ExecutionDto": {
+      "OrderPreviewRequest": {
         "type": "object",
-        "required": ["id", "order_id", "symbol", "side", "volume", "price", "commission", "executed_at"],
+        "required": [
+          "symbol",
+          "side",
+          "type",
+          "volume"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "order_id": { "type": "string" },
-          "symbol": { "type": "string" },
-          "side": { "type": "string" },
-          "volume": { "type": "string" },
-          "price": { "type": "string" },
-          "commission": { "type": "string" },
-          "executed_at": { "type": "string", "format": "date-time" }
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "side": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "string",
+            "example": "0.10"
+          }
+        }
+      },
+      "OrderPreviewResponse": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "estimated_price",
+          "required_margin",
+          "free_margin_after",
+          "estimated_commission",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "estimated_commission": {
+            "type": "string",
+            "example": "0.35"
+          },
+          "estimated_price": {
+            "type": "string",
+            "example": "1.08458"
+          },
+          "free_margin_after": {
+            "type": "string",
+            "example": "9891.54"
+          },
+          "reject_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required_margin": {
+            "type": "string",
+            "example": "108.46"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaceOrderAcceptedResponse": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "status"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaceOrderRequest": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "side",
+          "type",
+          "volume"
+        ],
+        "properties": {
+          "limit_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_slippage_points": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "side": {
+            "type": "string"
+          },
+          "stop_loss": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "1.07800"
+          },
+          "stop_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "take_profit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "1.09200"
+          },
+          "time_in_force": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "string",
+            "example": "0.10"
+          }
+        }
+      },
+      "PositionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "side",
+          "volume",
+          "open_price",
+          "current_price",
+          "unrealized_pnl",
+          "realized_pnl",
+          "swap",
+          "status",
+          "opened_at"
+        ],
+        "properties": {
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "current_price": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "open_price": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "realized_pnl": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stop_loss": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "swap": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "take_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unrealized_pnl": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "string"
+          }
+        }
+      },
+      "QuoteDto": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "bid",
+          "ask",
+          "spread_points",
+          "high_24h",
+          "low_24h",
+          "stale",
+          "ts"
+        ],
+        "properties": {
+          "ask": {
+            "type": "string",
+            "example": "1.08458"
+          },
+          "bid": {
+            "type": "string",
+            "example": "1.08450"
+          },
+          "high_24h": {
+            "type": "string",
+            "example": "1.08900"
+          },
+          "low_24h": {
+            "type": "string",
+            "example": "1.08100"
+          },
+          "spread_points": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RefreshTokenRequest": {
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterPushTokenRequest": {
+        "type": "object",
+        "required": [
+          "device_id",
+          "push_token",
+          "platform"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "push_token": {
+            "type": "string"
+          }
+        }
+      },
+      "SessionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "device_name",
+          "platform",
+          "last_seen_at",
+          "created_at",
+          "current"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platform": {
+            "type": "string"
+          }
         }
       },
       "StatementResponse": {
         "type": "object",
-        "required": ["account", "closed_positions", "executions", "generated_at"],
+        "required": [
+          "account",
+          "closed_positions",
+          "executions",
+          "generated_at"
+        ],
         "properties": {
-          "account": { "$ref": "#/components/schemas/AccountSummaryDto" },
-          "closed_positions": { "type": "array", "items": { "$ref": "#/components/schemas/PositionDto" } },
-          "executions": { "type": "array", "items": { "$ref": "#/components/schemas/ExecutionDto" } },
-          "generated_at": { "type": "string", "format": "date-time" }
-        }
-      },
-      "LpStatusDto": {
-        "type": "object",
-        "required": ["lp_id", "connected", "fill_ratio_pct", "avg_latency_ms", "active_symbols"],
-        "properties": {
-          "lp_id": { "type": "string" },
-          "connected": { "type": "boolean" },
-          "fill_ratio_pct": { "type": "string" },
-          "avg_latency_ms": { "type": "integer" },
-          "active_symbols": { "type": "array", "items": { "type": "string" } }
+          "account": {
+            "$ref": "#/components/schemas/AccountSummaryDto"
+          },
+          "closed_positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionDto"
+            }
+          },
+          "executions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExecutionDto"
+            }
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "SymbolExposureDto": {
         "type": "object",
-        "required": ["symbol", "net_lots", "buy_lots", "sell_lots"],
+        "required": [
+          "symbol",
+          "net_lots",
+          "buy_lots",
+          "sell_lots"
+        ],
         "properties": {
-          "symbol": { "type": "string" },
-          "net_lots": { "type": "string" },
-          "buy_lots": { "type": "string" },
-          "sell_lots": { "type": "string" }
-        }
-      },
-      "AdminOverviewDto": {
-        "type": "object",
-        "required": ["environment", "global_kill_switch", "max_total_exposure_lots", "max_price_deviation_points", "max_orders_per_minute", "stale_quote_max_age_ms", "lp_statuses", "symbol_exposure"],
-        "properties": {
-          "environment": { "type": "string" },
-          "global_kill_switch": { "type": "boolean" },
-          "max_total_exposure_lots": { "type": "string" },
-          "max_price_deviation_points": { "type": "integer" },
-          "max_orders_per_minute": { "type": "integer" },
-          "stale_quote_max_age_ms": { "type": "integer" },
-          "lp_statuses": { "type": "array", "items": { "$ref": "#/components/schemas/LpStatusDto" } },
-          "symbol_exposure": { "type": "array", "items": { "$ref": "#/components/schemas/SymbolExposureDto" } }
-        }
-      },
-      "KillSwitchRequest": {
-        "type": "object",
-        "required": ["enabled", "reason"],
-        "properties": {
-          "enabled": { "type": "boolean" },
-          "reason": { "type": "string" }
+          "buy_lots": {
+            "type": "string"
+          },
+          "net_lots": {
+            "type": "string"
+          },
+          "sell_lots": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          }
         }
       },
       "UpdateInstrumentAdminRequest": {
         "type": "object",
         "properties": {
-          "trading_enabled": { "type": ["boolean", "null"] },
-          "markup_points": { "type": ["integer", "null"] },
-          "max_lot": { "type": ["string", "null"] }
+          "markup_points": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_lot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trading_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
         }
       },
-      "AuditLogDto": {
+      "UserProfileDto": {
         "type": "object",
-        "required": ["id", "action", "target_type", "details_json", "created_at"],
+        "required": [
+          "id",
+          "email",
+          "role",
+          "user_group",
+          "totp_enabled",
+          "environment",
+          "account_id"
+        ],
         "properties": {
-          "id": { "type": "integer" },
-          "actor_user_id": { "type": ["string", "null"] },
-          "action": { "type": "string" },
-          "target_type": { "type": "string" },
-          "target_id": { "type": ["string", "null"] },
-          "details_json": { "type": "object" },
-          "created_at": { "type": "string", "format": "date-time" }
+          "account_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "totp_enabled": {
+            "type": "boolean"
+          },
+          "user_group": {
+            "type": "string"
+          }
+        }
+      },
+      "Verify2faRequest": {
+        "type": "object",
+        "required": [
+          "challenge_token",
+          "code"
+        ],
+        "properties": {
+          "challenge_token": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
         }
       },
       "WsClientMessage": {
         "oneOf": [
           {
             "type": "object",
-            "required": ["op", "symbols"],
+            "required": [
+              "symbols",
+              "op"
+            ],
             "properties": {
-              "op": { "type": "string", "enum": ["subscribe"] },
-              "symbols": { "type": "array", "items": { "type": "string" } },
-              "max_rate_ms": { "type": "integer" },
-              "last_seq": { "type": ["integer", "null"] }
+              "last_seq": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "minimum": 0
+              },
+              "max_rate_ms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "subscribe"
+                ]
+              },
+              "symbols": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           },
           {
             "type": "object",
-            "required": ["op", "ts"],
+            "required": [
+              "ts",
+              "op"
+            ],
             "properties": {
-              "op": { "type": "string", "enum": ["ping"] },
-              "ts": { "type": "string", "format": "date-time" }
+              "op": {
+                "type": "string",
+                "enum": [
+                  "ping"
+                ]
+              },
+              "ts": {
+                "type": "string",
+                "format": "date-time"
+              }
             }
           }
         ]
       },
       "WsEnvelope": {
         "type": "object",
-        "required": ["type", "seq", "ts", "data"],
+        "required": [
+          "type",
+          "seq",
+          "ts",
+          "data"
+        ],
         "properties": {
-          "type": { "type": "string" },
-          "seq": { "type": "integer" },
-          "ts": { "type": "string", "format": "date-time" },
-          "data": { "type": "object" }
+          "data": {},
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string"
+          }
         }
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "System",
+      "description": "Service readiness and environment status"
+    },
+    {
+      "name": "Auth",
+      "description": "Authentication, 2FA, token refresh, logout"
+    },
+    {
+      "name": "Sessions",
+      "description": "Profile, device sessions, mobile push registration"
+    },
+    {
+      "name": "MarketData",
+      "description": "Instruments, quotes, OHLCV candles"
+    },
+    {
+      "name": "Orders",
+      "description": "Order margin preview, placement, modification, cancellation"
+    },
+    {
+      "name": "Positions",
+      "description": "Open positions, SL/TP, partial & full close"
+    },
+    {
+      "name": "Account",
+      "description": "Balance, equity, trade history, statements"
+    },
+    {
+      "name": "Admin",
+      "description": "Admin risk limits, kill switch, LP health, audit log"
+    }
+  ]
 }
