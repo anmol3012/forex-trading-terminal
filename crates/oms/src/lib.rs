@@ -131,6 +131,31 @@ impl OrderManagementSystem {
             .ok_or_else(|| OmsError::NotFound(format!("account {account_id}")))
     }
 
+    pub async fn ensure_account(&self, account: Account) -> bool {
+        let initial_balance = account.balance;
+        let account_id = account.id.clone();
+        let created_at = account.created_at;
+        let mut guard = self.accounts.write().await;
+        if guard.contains_key(&account_id) {
+            return false;
+        }
+        let mut seeded = account;
+        seeded.balance = Decimal::ZERO;
+        guard.insert(account_id.clone(), seeded);
+        drop(guard);
+
+        self.append_ledger(
+            account_id.as_str(),
+            "deposit_demo",
+            initial_balance,
+            Some(account_id.as_str().to_string()),
+            "Initial DEMO account funding".to_string(),
+            created_at,
+        )
+        .await;
+        true
+    }
+
     pub async fn compute_account_metrics(
         &self,
         account_id: &str,

@@ -8,6 +8,7 @@ use forexpro_domain::{DeviceId, DeviceSession, User, UserId, UserRole};
 use hmac::{Hmac, Mac};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use rand::rngs::OsRng;
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -190,6 +191,127 @@ impl AuthService {
         } else {
             None
         }
+    }
+
+    pub async fn register_user(
+        &self,
+        email: &str,
+        password: &str,
+    ) -> Result<(User, String), (&'static str, String)> {
+        let norm_email = Self::normalize_and_validate_email(email)?;
+        if password.len() < 8 || password.len() > 128 {
+            return Err((
+                "INVALID_PASSWORD",
+                "Password must be between 8 and 128 characters".to_string(),
+            ));
+        }
+
+        let hash = Self::hash_password(password)
+            .map_err(|e| ("AUTH_ERROR", format!("Failed to hash password: {e}")))?;
+
+        self.insert_trader_user(norm_email, hash).await
+    }
+
+    pub async fn find_or_create_oauth_user(
+        &self,
+        email: &str,
+    ) -> Result<(User, String, bool), (&'static str, String)> {
+        let norm_email = Self::normalize_and_validate_email(email)?;
+
+        if let Some(existing) = self.users_by_email.read().await.get(&norm_email).cloned() {
+            if !existing.active {
+                return Err(("ACCOUNT_DISABLED", "User account is inactive".to_string()));
+            }
+            let acc = self
+                .account_by_user
+                .read()
+                .await
+                .get(&existing.id)
+                .cloned()
+                .unwrap_or_else(|| "acc_demo_1".to_string());
+            return Ok((existing, acc, false));
+        }
+
+        let mut random_bytes = [0u8; 32];
+        OsRng.fill_bytes(&mut random_bytes);
+        let mut raw_secret = String::with_capacity(64);
+        for b in random_bytes {
+            use std::fmt::Write;
+            let _ = write!(raw_secret, "{b:02x}");
+        }
+        let hash = Self::hash_password(&raw_secret).map_err(|e| {
+            (
+                "AUTH_ERROR",
+                format!("Failed to provision user credentials: {e}"),
+            )
+        })?;
+
+        let (user, acc_id) = self.insert_trader_user(norm_email, hash).await?;
+        Ok((user, acc_id, true))
+    }
+
+    fn normalize_and_validate_email(email: &str) -> Result<String, (&'static str, String)> {
+        let norm = email.trim().to_ascii_lowercase();
+        let Some((local, domain)) = norm.split_once('@') else {
+            return Err((
+                "INVALID_EMAIL",
+                "Please enter a valid email address".to_string(),
+            ));
+        };
+        if norm.len() > 254
+            || local.is_empty()
+            || !domain.contains('.')
+            || domain.starts_with('.')
+            || domain.ends_with('.')
+        {
+            return Err((
+                "INVALID_EMAIL",
+                "Please enter a valid email address".to_string(),
+            ));
+        }
+        Ok(norm)
+    }
+
+    async fn insert_trader_user(
+        &self,
+        norm_email: String,
+        password_hash: String,
+    ) -> Result<(User, String), (&'static str, String)> {
+        let mut by_email = self.users_by_email.write().await;
+        if by_email.contains_key(&norm_email) {
+            return Err((
+                "EMAIL_ALREADY_EXISTS",
+                "An account with this email already exists".to_string(),
+            ));
+        }
+
+        let uid = UserId(format!("usr_{}", Uuid::new_v4().simple()));
+        let acc_id = format!("acc_{}", Uuid::new_v4().simple());
+        let user = User {
+            id: uid.clone(),
+            email: norm_email.clone(),
+            password_hash,
+            role: UserRole::Trader,
+            user_group: "retail_demo".to_string(),
+            totp_secret: None,
+            totp_enabled: false,
+            active: true,
+            created_at: Utc::now(),
+        };
+
+        by_email.insert(norm_email, user.clone());
+        drop(by_email);
+
+        self.users_by_id
+            .write()
+            .await
+            .insert(uid.clone(), user.clone());
+        self.account_by_user
+            .write()
+            .await
+            .insert(uid, acc_id.clone());
+
+        Ok((user, acc_id))
     }
 
     pub async fn get_user(&self, user_id: &str) -> Option<(User, String)> {

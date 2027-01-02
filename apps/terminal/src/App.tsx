@@ -1,12 +1,32 @@
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LoginView } from "./components/LoginView";
-import { MarketWatch } from "./components/MarketWatch";
-import { OrderTicket } from "./components/OrderTicket";
-import { PositionsPanel } from "./components/PositionsPanel";
-import { SessionsModal } from "./components/SessionsModal";
-import { TradingChart } from "./components/TradingChart";
 import { useTerminalStore } from "./store/useTerminalStore";
+
+const MarketWatch = lazy(() =>
+  import("./components/MarketWatch").then((m) => ({ default: m.MarketWatch }))
+);
+const TradingChart = lazy(() =>
+  import("./components/TradingChart").then((m) => ({ default: m.TradingChart }))
+);
+const OrderTicket = lazy(() =>
+  import("./components/OrderTicket").then((m) => ({ default: m.OrderTicket }))
+);
+const PositionsPanel = lazy(() =>
+  import("./components/PositionsPanel").then((m) => ({
+    default: m.PositionsPanel,
+  }))
+);
+const SessionsModal = lazy(() =>
+  import("./components/SessionsModal").then((m) => ({
+    default: m.SessionsModal,
+  }))
+);
+const SymbolSearchModal = lazy(() =>
+  import("./components/SymbolSearchModal").then((m) => ({
+    default: m.SymbolSearchModal,
+  }))
+);
 
 export function App() {
   const {
@@ -33,6 +53,19 @@ export function App() {
     }))
   );
   const [showSessions, setShowSessions] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+
+  useEffect(() => {
+    if (!accessToken || !profile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowSearch((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [accessToken, profile]);
 
   if (!accessToken || !profile) {
     return <LoginView />;
@@ -56,6 +89,14 @@ export function App() {
         <div className="row-gap">
           <span className="demo-badge">DEMO ENVIRONMENT — NO REAL MONEY</span>
           <strong>ForexPro Terminal</strong>
+          <button
+            type="button"
+            className="search-pill"
+            onClick={() => setShowSearch(true)}
+            title="Quick symbol search (Ctrl+K)"
+          >
+            Search (Ctrl+K)
+          </button>
           <span className={`ws-dot ${wsConnected ? "online" : "offline"}`}>
             {wsConnected ? "LIVE STREAM" : "DISCONNECTED"}
           </span>
@@ -108,16 +149,27 @@ export function App() {
         </div>
       )}
 
-      <main className="workspace-grid">
-        <MarketWatch />
-        <TradingChart />
-        <OrderTicket />
-        <PositionsPanel />
-      </main>
+      <Suspense
+        fallback={
+          <div className="muted center" style={{ padding: 24 }}>
+            Loading trading workspace...
+          </div>
+        }
+      >
+        <main className="workspace-grid">
+          <MarketWatch />
+          <TradingChart />
+          <OrderTicket />
+          <PositionsPanel />
+        </main>
 
-      {showSessions && (
-        <SessionsModal onClose={() => setShowSessions(false)} />
-      )}
+        {showSessions && (
+          <SessionsModal onClose={() => setShowSessions(false)} />
+        )}
+        {showSearch && (
+          <SymbolSearchModal onClose={() => setShowSearch(false)} />
+        )}
+      </Suspense>
     </div>
   );
 }

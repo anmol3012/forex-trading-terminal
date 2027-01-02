@@ -28,7 +28,10 @@ pub fn build_router(state: Arc<state::AppState>) -> Router {
     let v1 = Router::new()
         .route("/health", get(routes::readyz))
         // Auth & sessions
+        .route("/auth/config", get(routes::auth_config))
         .route("/auth/login", post(routes::login))
+        .route("/auth/register", post(routes::register))
+        .route("/auth/google", post(routes::google_login))
         .route("/auth/2fa", post(routes::verify_2fa))
         .route("/auth/refresh", post(routes::refresh_token))
         .route("/auth/logout", post(routes::logout))
@@ -116,6 +119,7 @@ mod tests {
             lp_sim_fill_delay_ms: 10,
             stale_quote_max_age_ms: 2000,
             rate_limit_orders_per_min: 120,
+            google_client_id: None,
         };
         let state = state::AppState::bootstrap(&cfg, None, None).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -501,6 +505,87 @@ mod tests {
         assert!(saw_replayed_order);
 
         srv_handle.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn register_and_google_config_work_for_new_demo_traders(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let app = test_app().await;
+
+        let cfg_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/auth/config")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(cfg_resp.status(), StatusCode::OK);
+        let cfg_json: forexpro_protocol::AuthConfigResponse = read_json(cfg_resp).await?;
+        assert!(cfg_json.registration_enabled);
+        assert!(!cfg_json.google_enabled);
+
+        // Register a new user and confirm they receive a $100,000 DEMO account
+        let reg_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/register")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"email":"newuser@demo.forexpro.local","password":"StrongPass#2026","device_name":"web","platform":"web"}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(reg_resp.status(), StatusCode::CREATED);
+        let tokens: forexpro_protocol::AuthTokensResponse = read_json(reg_resp).await?;
+        assert_eq!(tokens.environment, "DEMO");
+
+        let acc_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/account")
+                    .header("authorization", format!("Bearer {}", tokens.access_token))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(acc_resp.status(), StatusCode::OK);
+        let acc: forexpro_protocol::AccountSummaryDto = read_json(acc_resp).await?;
+        assert_eq!(acc.balance.to_string(), "100000.00");
+
+        // Duplicate registration returns 409 Conflict
+        let dup_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/register")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"email":"newuser@demo.forexpro.local","password":"StrongPass#2026","device_name":"web","platform":"web"}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(dup_resp.status(), StatusCode::CONFLICT);
+
+        // Google auth returns 503 until GOOGLE_CLIENT_ID is configured
+        let g_resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/google")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"id_token":"dummy","device_name":"web","platform":"web"}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(g_resp.status(), StatusCode::SERVICE_UNAVAILABLE);
         Ok(())
     }
 }

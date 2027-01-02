@@ -27,6 +27,13 @@ export interface AuthTokensResponse {
   environment: string;
 }
 
+export interface AuthConfigResponse {
+  registration_enabled: boolean;
+  google_enabled: boolean;
+  google_client_id: string | null;
+  environment: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;

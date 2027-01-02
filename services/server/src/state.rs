@@ -36,6 +36,8 @@ pub struct AppState {
     pub ws_replay: RwLock<VecDeque<WsBroadcastItem>>,
     pub ws_tx: broadcast::Sender<WsBroadcastItem>,
     pub environment: String,
+    pub google_client_id: Option<String>,
+    pub http: reqwest::Client,
     pub prometheus: Option<PrometheusHandle>,
 }
 
@@ -81,18 +83,7 @@ impl AppState {
         let router = Arc::new(SmartOrderRouter::new(vec![lp_sim.clone()]));
         router.mark_connected(lp_sim.id(), true).await;
 
-        let demo_account = Account {
-            id: AccountId("acc_demo_1".to_string()),
-            user_id: UserId("usr_trader_1".to_string()),
-            environment: TradingEnvironment::Demo,
-            currency: "USD".to_string(),
-            balance: dec!(100000.00),
-            leverage: 100,
-            margin_call_level: dec!(100.00),
-            stop_out_level: dec!(50.00),
-            status: AccountStatus::Active,
-            created_at: Utc::now(),
-        };
+        let demo_account = build_demo_account("usr_trader_1", "acc_demo_1");
 
         let oms = Arc::new(OrderManagementSystem::new(
             agg,
@@ -102,6 +93,10 @@ impl AppState {
         ));
         let auth = Arc::new(AuthService::new(auth_cfg));
         let (ws_tx, _) = broadcast::channel(4096);
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
 
         let state = Arc::new(Self {
             auth,
@@ -121,11 +116,18 @@ impl AppState {
             ws_replay: RwLock::new(VecDeque::with_capacity(2048)),
             ws_tx,
             environment: cfg.trading_env.clone(),
+            google_client_id: cfg.google_client_id.clone(),
+            http,
             prometheus,
         });
 
         state.spawn_event_pipelines();
         state
+    }
+
+    pub async fn provision_demo_account(&self, user_id: &str, account_id: &str) -> bool {
+        let account = build_demo_account(user_id, account_id);
+        self.oms.ensure_account(account).await
     }
 
     fn spawn_event_pipelines(self: &Arc<Self>) {
@@ -353,6 +355,21 @@ impl AppState {
         let mut stored = entry;
         stored.id = id;
         log.push(stored);
+    }
+}
+
+pub fn build_demo_account(user_id: &str, account_id: &str) -> Account {
+    Account {
+        id: AccountId(account_id.to_string()),
+        user_id: UserId(user_id.to_string()),
+        environment: TradingEnvironment::Demo,
+        currency: "USD".to_string(),
+        balance: dec!(100000.00),
+        leverage: 100,
+        margin_call_level: dec!(100.00),
+        stop_out_level: dec!(50.00),
+        status: AccountStatus::Active,
+        created_at: Utc::now(),
     }
 }
 

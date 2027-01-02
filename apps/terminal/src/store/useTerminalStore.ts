@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { apiClient, defaultApiBase } from "../api/client";
+import { apiClient, defaultApiBase, isTauriRuntime } from "../api/client";
 import type {
   AccountSummary,
+  AuthConfigResponse,
   AuthTokensResponse,
   Candle,
   Execution,
@@ -45,6 +46,7 @@ interface TerminalState {
   selectedSymbol: string;
   selectedTimeframe: Timeframe;
   candles: Candle[];
+  candleCache: Record<string, Candle[]>;
 
   orders: Order[];
   positions: Position[];
@@ -62,6 +64,9 @@ interface TerminalState {
   pushAlert: (level: AlertItem["level"], message: string) => void;
 
   login: (email: string, password: string) => Promise<LoginResponse>;
+  register: (email: string, password: string) => Promise<AuthTokensResponse>;
+  loginWithGoogle: (idToken: string) => Promise<AuthTokensResponse>;
+  fetchAuthConfig: () => Promise<AuthConfigResponse>;
   verify2fa: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   bootstrapSession: () => Promise<void>;
@@ -115,6 +120,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
   selectedSymbol: "EURUSD",
   selectedTimeframe: "M1",
   candles: [],
+  candleCache: {},
 
   orders: [],
   positions: [],
@@ -170,8 +176,8 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     const resp = await apiClient.request<LoginResponse>("POST", "/auth/login", {
       email,
       password,
-      device_name: "ForexPro Desktop",
-      platform: "desktop",
+      device_name: isTauriRuntime() ? "ForexPro Desktop" : "ForexPro Web",
+      platform: isTauriRuntime() ? "desktop" : "web",
     });
 
     if (resp.requires_2fa) {
@@ -189,6 +195,54 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
       await get().bootstrapSession();
     }
     return resp;
+  },
+
+  register: async (email, password) => {
+    await apiClient.configure(get().apiBase, null);
+    const resp = await apiClient.request<AuthTokensResponse>(
+      "POST",
+      "/auth/register",
+      {
+        email,
+        password,
+        device_name: isTauriRuntime() ? "ForexPro Desktop" : "ForexPro Web",
+        platform: isTauriRuntime() ? "desktop" : "web",
+      }
+    );
+    set({
+      accessToken: resp.access_token,
+      refreshToken: resp.refresh_token,
+      challengeToken: null,
+    });
+    await apiClient.configure(get().apiBase, resp.access_token);
+    await get().bootstrapSession();
+    return resp;
+  },
+
+  loginWithGoogle: async (idToken) => {
+    await apiClient.configure(get().apiBase, null);
+    const resp = await apiClient.request<AuthTokensResponse>(
+      "POST",
+      "/auth/google",
+      {
+        id_token: idToken,
+        device_name: isTauriRuntime() ? "ForexPro Desktop" : "ForexPro Web",
+        platform: isTauriRuntime() ? "desktop" : "web",
+      }
+    );
+    set({
+      accessToken: resp.access_token,
+      refreshToken: resp.refresh_token,
+      challengeToken: null,
+    });
+    await apiClient.configure(get().apiBase, resp.access_token);
+    await get().bootstrapSession();
+    return resp;
+  },
+
+  fetchAuthConfig: async () => {
+    await apiClient.configure(get().apiBase, null);
+    return await apiClient.request<AuthConfigResponse>("GET", "/auth/config");
   },
 
   verify2fa: async (code) => {
@@ -232,6 +286,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
       account: null,
       alerts: [],
       candles: [],
+      candleCache: {},
     });
   },
 
@@ -275,14 +330,27 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
           onQuoteBatch: (batch) => {
             const incoming = batch as Quote[];
             set((state) => {
+              let changed = false;
               const nextQuotes = { ...state.quotes };
               const nextPrev = { ...state.prevBid };
               for (const q of incoming) {
-                if (nextQuotes[q.symbol]) {
-                  nextPrev[q.symbol] = nextQuotes[q.symbol].bid;
+                const existing = nextQuotes[q.symbol];
+                if (
+                  existing &&
+                  existing.bid === q.bid &&
+                  existing.ask === q.ask &&
+                  existing.stale === q.stale &&
+                  existing.ts === q.ts
+                ) {
+                  continue;
+                }
+                if (existing) {
+                  nextPrev[q.symbol] = existing.bid;
                 }
                 nextQuotes[q.symbol] = q;
+                changed = true;
               }
+              if (!changed) return state;
               // Position P&L & equity arrive strictly from server WS position.updated / account.updated frames
               return {
                 quotes: nextQuotes,
@@ -376,15 +444,24 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
   fetchCandles: async (symbol, tf) => {
     const sym = symbol ?? get().selectedSymbol;
     const timeframe = tf ?? get().selectedTimeframe;
-    set({ candlesLoading: true, candlesError: null });
+    const cacheKey = `${sym}:${timeframe}`;
+    const cached = get().candleCache[cacheKey];
+    if (cached && cached.length > 0) {
+      set({ candles: cached, candlesLoading: false, candlesError: null });
+    } else {
+      set({ candlesLoading: true, candlesError: null });
+    }
     try {
       const candles = await apiClient.request<Candle[]>(
         "GET",
         `/candles?symbol=${encodeURIComponent(sym)}&timeframe=${encodeURIComponent(timeframe)}&limit=150`
       );
-      if (get().selectedSymbol === sym && get().selectedTimeframe === timeframe) {
-        set({ candles, candlesLoading: false });
-      }
+      set((state) => ({
+        candleCache: { ...state.candleCache, [cacheKey]: candles },
+        ...(state.selectedSymbol === sym && state.selectedTimeframe === timeframe
+          ? { candles, candlesLoading: false }
+          : {}),
+      }));
     } catch (err) {
       set({
         candlesLoading: false,

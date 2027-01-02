@@ -13,13 +13,13 @@ use chrono::Utc;
 use forexpro_domain::{OrderType, Side, Symbol, TimeInForce, Timeframe, UserRole};
 use forexpro_oms::{OmsError, SubmitOrderCommand};
 use forexpro_protocol::{
-    AccountSummaryDto, AdminOverviewDto, ApiErrorBody, AuditLogDto, AuthTokensResponse, CandleDto,
-    ClosePositionRequest, ExecutionDto, InstrumentDto, KillSwitchRequest, LoginRequest,
-    LoginResponse, LogoutRequest, LpStatusDto, ModifyOrderRequest, ModifyPositionRequest, OrderDto,
-    OrderPreviewRequest, OrderPreviewResponse, PlaceOrderAcceptedResponse, PlaceOrderRequest,
-    PositionDto, QuoteDto, RefreshTokenRequest, RegisterPushTokenRequest, SessionDto,
-    StatementResponse, SymbolExposureDto, UpdateInstrumentAdminRequest, UserProfileDto,
-    Verify2faRequest,
+    AccountSummaryDto, AdminOverviewDto, ApiErrorBody, AuditLogDto, AuthConfigResponse,
+    AuthTokensResponse, CandleDto, ClosePositionRequest, ExecutionDto, GoogleLoginRequest,
+    InstrumentDto, KillSwitchRequest, LoginRequest, LoginResponse, LogoutRequest, LpStatusDto,
+    ModifyOrderRequest, ModifyPositionRequest, OrderDto, OrderPreviewRequest, OrderPreviewResponse,
+    PlaceOrderAcceptedResponse, PlaceOrderRequest, PositionDto, QuoteDto, RefreshTokenRequest,
+    RegisterPushTokenRequest, RegisterRequest, SessionDto, StatementResponse, SymbolExposureDto,
+    UpdateInstrumentAdminRequest, UserProfileDto, Verify2faRequest,
 };
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -267,6 +267,247 @@ pub async fn login(
         access_token: Some(access),
         refresh_token: Some(refresh),
         expires_in: Some(state.auth.config().access_ttl_secs),
+        environment: state.environment.clone(),
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/config",
+    responses((status = 200, description = "Public auth capabilities", body = AuthConfigResponse)),
+    tag = "Auth"
+)]
+pub async fn auth_config(State(state): State<Arc<AppState>>) -> Json<AuthConfigResponse> {
+    Json(AuthConfigResponse {
+        registration_enabled: true,
+        google_enabled: state.google_client_id.is_some(),
+        google_client_id: state.google_client_id.clone(),
+        environment: state.environment.clone(),
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/register",
+    request_body = RegisterRequest,
+    responses(
+        (status = 201, description = "Demo trader account registered", body = AuthTokensResponse),
+        (status = 400, description = "Invalid email or password", body = ApiErrorBody),
+        (status = 409, description = "Email already registered", body = ApiErrorBody)
+    ),
+    tag = "Auth"
+)]
+pub async fn register(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<RegisterRequest>,
+) -> ApiResult<(StatusCode, Json<AuthTokensResponse>)> {
+    let rid = req_id(&headers);
+    let (user, account_id) = state
+        .auth
+        .register_user(&body.email, &body.password)
+        .await
+        .map_err(|(code, msg)| {
+            let status = match code {
+                "EMAIL_ALREADY_EXISTS" => StatusCode::CONFLICT,
+                "INVALID_EMAIL" | "INVALID_PASSWORD" => StatusCode::BAD_REQUEST,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            err_resp(status, code, msg, &rid)
+        })?;
+
+    state
+        .provision_demo_account(user.id.as_str(), &account_id)
+        .await;
+
+    let (access, refresh, _) = state
+        .auth
+        .create_session_and_tokens(&user, &body.device_name, &body.platform)
+        .await
+        .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, "AUTH_ERROR", e, &rid))?;
+
+    state
+        .record_audit(
+            None,
+            "REGISTER",
+            "user",
+            Some(user.id.as_str().to_string()),
+            serde_json::json!({ "platform": body.platform, "account_id": account_id }),
+        )
+        .await;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(AuthTokensResponse {
+            access_token: access,
+            refresh_token: refresh,
+            expires_in: state.auth.config().access_ttl_secs,
+            environment: state.environment.clone(),
+        }),
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleTokenInfo {
+    aud: Option<String>,
+    email: Option<String>,
+    email_verified: Option<serde_json::Value>,
+    exp: Option<serde_json::Value>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/google",
+    request_body = GoogleLoginRequest,
+    responses(
+        (status = 200, description = "Authenticated with Google ID token", body = AuthTokensResponse),
+        (status = 401, description = "Invalid Google token", body = ApiErrorBody),
+        (status = 503, description = "Google Sign-In not configured", body = ApiErrorBody)
+    ),
+    tag = "Auth"
+)]
+pub async fn google_login(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<GoogleLoginRequest>,
+) -> ApiResult<Json<AuthTokensResponse>> {
+    let rid = req_id(&headers);
+    let Some(expected_client_id) = state.google_client_id.as_deref() else {
+        return Err(err_resp(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "GOOGLE_AUTH_NOT_CONFIGURED",
+            "Google Sign-In is not configured on this server (set GOOGLE_CLIENT_ID)",
+            &rid,
+        ));
+    };
+
+    let raw_token = body.id_token.trim();
+    if raw_token.is_empty() {
+        return Err(err_resp(
+            StatusCode::BAD_REQUEST,
+            "MISSING_GOOGLE_TOKEN",
+            "Missing Google ID token",
+            &rid,
+        ));
+    }
+
+    let resp = state
+        .http
+        .get("https://oauth2.googleapis.com/tokeninfo")
+        .query(&[("id_token", raw_token)])
+        .send()
+        .await
+        .map_err(|e| {
+            err_resp(
+                StatusCode::BAD_GATEWAY,
+                "GOOGLE_VERIFY_FAILED",
+                format!("Failed to reach Google token verification endpoint: {e}"),
+                &rid,
+            )
+        })?;
+
+    if !resp.status().is_success() {
+        return Err(err_resp(
+            StatusCode::UNAUTHORIZED,
+            "INVALID_GOOGLE_TOKEN",
+            "Invalid or expired Google ID token",
+            &rid,
+        ));
+    }
+
+    let info: GoogleTokenInfo = resp.json().await.map_err(|_| {
+        err_resp(
+            StatusCode::UNAUTHORIZED,
+            "INVALID_GOOGLE_TOKEN",
+            "Malformed Google token verification response",
+            &rid,
+        )
+    })?;
+
+    if info.aud.as_deref() != Some(expected_client_id) {
+        return Err(err_resp(
+            StatusCode::UNAUTHORIZED,
+            "INVALID_GOOGLE_AUDIENCE",
+            "Google ID token audience does not match configured GOOGLE_CLIENT_ID",
+            &rid,
+        ));
+    }
+
+    let email_verified = match info.email_verified.as_ref() {
+        Some(serde_json::Value::Bool(b)) => *b,
+        Some(serde_json::Value::String(s)) => s.eq_ignore_ascii_case("true"),
+        _ => false,
+    };
+    if !email_verified {
+        return Err(err_resp(
+            StatusCode::UNAUTHORIZED,
+            "UNVERIFIED_GOOGLE_EMAIL",
+            "Google account email must be verified",
+            &rid,
+        ));
+    }
+
+    if let Some(exp_val) = info.exp.as_ref() {
+        let exp_secs = match exp_val {
+            serde_json::Value::Number(n) => n.as_i64(),
+            serde_json::Value::String(s) => s.parse::<i64>().ok(),
+            _ => None,
+        };
+        if exp_secs.is_some_and(|exp| exp <= Utc::now().timestamp()) {
+            return Err(err_resp(
+                StatusCode::UNAUTHORIZED,
+                "EXPIRED_GOOGLE_TOKEN",
+                "Google ID token has expired",
+                &rid,
+            ));
+        }
+    }
+
+    let Some(email) = info.email.as_deref() else {
+        return Err(err_resp(
+            StatusCode::UNAUTHORIZED,
+            "MISSING_GOOGLE_EMAIL",
+            "Google token did not include an email address",
+            &rid,
+        ));
+    };
+
+    let (user, account_id, created) = state
+        .auth
+        .find_or_create_oauth_user(email)
+        .await
+        .map_err(|(code, msg)| err_resp(StatusCode::UNAUTHORIZED, code, msg, &rid))?;
+
+    if created {
+        state
+            .provision_demo_account(user.id.as_str(), &account_id)
+            .await;
+    }
+
+    let (access, refresh, _) = state
+        .auth
+        .create_session_and_tokens(&user, &body.device_name, &body.platform)
+        .await
+        .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, "AUTH_ERROR", e, &rid))?;
+
+    state
+        .record_audit(
+            None,
+            if created {
+                "REGISTER_GOOGLE"
+            } else {
+                "LOGIN_GOOGLE"
+            },
+            "user",
+            Some(user.id.as_str().to_string()),
+            serde_json::json!({ "platform": body.platform, "account_id": account_id }),
+        )
+        .await;
+
+    Ok(Json(AuthTokensResponse {
+        access_token: access,
+        refresh_token: refresh,
+        expires_in: state.auth.config().access_ttl_secs,
         environment: state.environment.clone(),
     }))
 }

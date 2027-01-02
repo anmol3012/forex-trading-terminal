@@ -44,6 +44,7 @@ pub struct AppConfig {
     pub lp_sim_fill_delay_ms: u64,
     pub stale_quote_max_age_ms: i64,
     pub rate_limit_orders_per_min: u32,
+    pub google_client_id: Option<String>,
 }
 
 impl fmt::Debug for AppConfig {
@@ -63,6 +64,7 @@ impl fmt::Debug for AppConfig {
             .field("refresh_token_ttl_secs", &self.refresh_token_ttl_secs)
             .field("trading_env", &self.trading_env)
             .field("log_format", &self.log_format)
+            .field("google_oauth_enabled", &self.google_client_id.is_some())
             .finish()
     }
 }
@@ -144,6 +146,10 @@ impl AppConfig {
             lp_sim_fill_delay_ms: parse_u64_env("LP_SIM_FILL_DELAY_MS", 25),
             stale_quote_max_age_ms: parse_u64_env("STALE_QUOTE_MAX_AGE_MS", 2000) as i64,
             rate_limit_orders_per_min: parse_u32_env("RATE_LIMIT_ORDERS_PER_MIN", 120),
+            google_client_id: std::env::var("GOOGLE_CLIENT_ID")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
         })
     }
 

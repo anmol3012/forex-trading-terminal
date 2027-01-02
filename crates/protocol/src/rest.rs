@@ -21,6 +21,29 @@ pub struct LoginRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RegisterRequest {
+    pub email: String,
+    pub password: String,
+    pub device_name: String,
+    pub platform: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct GoogleLoginRequest {
+    pub id_token: String,
+    pub device_name: String,
+    pub platform: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AuthConfigResponse {
+    pub registration_enabled: bool,
+    pub google_enabled: bool,
+    pub google_client_id: Option<String>,
+    pub environment: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct LoginResponse {
     pub requires_2fa: bool,
     pub challenge_token: Option<String>,
