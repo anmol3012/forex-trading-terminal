@@ -85,22 +85,25 @@ const MarketWatchRow = memo(function MarketWatchRow({ sym }: { sym: string }) {
   );
 });
 
+const EMPTY_QUOTES: Record<string, never> = {};
+
 export function MarketWatch() {
-  const { instrumentKeys, quotes, favourites } = useTerminalStore(
-    useShallow((s) => ({
-      instrumentKeys: Object.keys(s.instruments),
-      quotes: s.quotes,
-      favourites: s.favourites,
-    }))
-  );
   const [onlyFavs, setOnlyFavs] = useState(false);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortCol>("symbol");
   const [sortAsc, setSortAsc] = useState(true);
 
+  const { instruments, quotes, favourites } = useTerminalStore(
+    useShallow((s) => ({
+      instruments: s.instruments,
+      quotes: sortBy === "spread" ? s.quotes : EMPTY_QUOTES,
+      favourites: s.favourites,
+    }))
+  );
+
   const symbols = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = instrumentKeys.filter((sym) => {
+    const list = Object.keys(instruments).filter((sym) => {
       if (onlyFavs && !favourites.includes(sym)) return false;
       if (q && !sym.toLowerCase().includes(q)) return false;
       return true;
@@ -114,7 +117,7 @@ export function MarketWatch() {
       return sortAsc ? a.localeCompare(b) : b.localeCompare(a);
     });
     return list;
-  }, [instrumentKeys, favourites, search, onlyFavs, sortBy, sortAsc, quotes]);
+  }, [instruments, favourites, search, onlyFavs, sortBy, sortAsc, quotes]);
 
   const toggleSort = (col: SortCol) => {
     if (sortBy === col) {

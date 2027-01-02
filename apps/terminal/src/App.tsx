@@ -1,7 +1,56 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LoginView } from "./components/LoginView";
 import { useTerminalStore } from "./store/useTerminalStore";
+
+interface ErrorBoundaryState {
+  error: Error | null;
+}
+
+class WorkspaceErrorBoundary extends Component<
+  { children: ReactNode; onLogout: () => void },
+  ErrorBoundaryState
+> {
+  state: ErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="login-shell">
+          <div className="login-card stack">
+            <div className="demo-pill">WORKSPACE RECOVERY</div>
+            <h2>Terminal Render Error</h2>
+            <div className="error-box">{this.state.error.message}</div>
+            <div className="row-gap">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => this.setState({ error: null })}
+              >
+                Retry Workspace
+              </button>
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  this.setState({ error: null });
+                  this.props.onLogout();
+                }}
+              >
+                Back to Login
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const MarketWatch = lazy(() =>
   import("./components/MarketWatch").then((m) => ({ default: m.MarketWatch }))
@@ -149,27 +198,29 @@ export function App() {
         </div>
       )}
 
-      <Suspense
-        fallback={
-          <div className="muted center" style={{ padding: 24 }}>
-            Loading trading workspace...
-          </div>
-        }
-      >
-        <main className="workspace-grid">
-          <MarketWatch />
-          <TradingChart />
-          <OrderTicket />
-          <PositionsPanel />
-        </main>
+      <WorkspaceErrorBoundary onLogout={() => void logout()}>
+        <Suspense
+          fallback={
+            <div className="muted center" style={{ padding: 24 }}>
+              Loading trading workspace...
+            </div>
+          }
+        >
+          <main className="workspace-grid">
+            <MarketWatch />
+            <TradingChart />
+            <OrderTicket />
+            <PositionsPanel />
+          </main>
 
-        {showSessions && (
-          <SessionsModal onClose={() => setShowSessions(false)} />
-        )}
-        {showSearch && (
-          <SymbolSearchModal onClose={() => setShowSearch(false)} />
-        )}
-      </Suspense>
+          {showSessions && (
+            <SessionsModal onClose={() => setShowSessions(false)} />
+          )}
+          {showSearch && (
+            <SymbolSearchModal onClose={() => setShowSearch(false)} />
+          )}
+        </Suspense>
+      </WorkspaceErrorBoundary>
     </div>
   );
 }
