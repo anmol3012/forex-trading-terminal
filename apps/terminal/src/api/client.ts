@@ -38,6 +38,10 @@ export class ApiClient {
   private apiBase = defaultApiBase();
   private accessToken: string | null = null;
   private browserWs: WebSocket | null = null;
+  private streamStopRequested = false;
+  private reconnectTimer: number | null = null;
+  private reconnectAttempt = 0;
+  private streamGeneration = 0;
 
   async configure(apiBase: string, accessToken: string | null): Promise<void> {
     this.apiBase = apiBase.replace(/\/+$/, "");
@@ -114,7 +118,9 @@ export class ApiClient {
     symbols: string[],
     callbacks: {
       lastSeq?: number;
-      onQuoteBatch: (quotes: unknown[]) => void;
+      getLastSeq?: () => number;
+      refreshAuth?: () => Promise<string | null>;
+      onQuoteBatch: (quotes: unknown[], maxSeq?: number) => void;
       onEnvelope: (env: WsEnvelope) => void;
       onStatus: (connected: boolean, message: string) => void;
     }
@@ -146,67 +152,147 @@ export class ApiClient {
       return;
     }
 
-    if (this.browserWs) {
-      this.browserWs.close();
-      this.browserWs = null;
-    }
+    this.stopStream();
+    this.streamStopRequested = false;
+    this.reconnectAttempt = 0;
+    const gen = ++this.streamGeneration;
 
-    const wsBase = this.apiBase.replace(/^http/, "ws");
-    const seqParam =
-      callbacks.lastSeq && callbacks.lastSeq > 0
-        ? `&last_seq=${callbacks.lastSeq}`
-        : "";
-    const ws = new WebSocket(
-      `${wsBase}/api/v1/ws?token=${encodeURIComponent(this.accessToken)}${seqParam}`
-    );
-    this.browserWs = ws;
+    const connectBrowserWs = async () => {
+      if (this.streamStopRequested || gen !== this.streamGeneration) return;
 
-    let pendingQuotes: Record<string, unknown> = {};
-    const flushTimer = window.setInterval(() => {
-      const vals = Object.values(pendingQuotes);
-      if (vals.length > 0) {
-        pendingQuotes = {};
-        callbacks.onQuoteBatch(vals);
-      }
-    }, 50);
-
-    ws.onopen = () => {
-      callbacks.onStatus(true, "Connected");
-      ws.send(
-        JSON.stringify({
-          op: "subscribe",
-          symbols,
-          max_rate_ms: 50,
-        })
-      );
-    };
-
-    ws.onmessage = (ev) => {
-      try {
-        const env = JSON.parse(ev.data) as WsEnvelope;
-        if (env.type === "quote.updated") {
-          const q = env.data as { symbol?: string };
-          if (q?.symbol) {
-            pendingQuotes[q.symbol] = q;
+      if (this.reconnectAttempt > 0 && callbacks.refreshAuth) {
+        try {
+          const freshToken = await callbacks.refreshAuth();
+          if (freshToken) {
+            this.accessToken = freshToken;
           }
-        } else {
-          callbacks.onEnvelope(env);
+        } catch {
+          // Keep current token; reconnect loop will handle server response
         }
-      } catch {
-        // Ignore malformed frame
       }
+
+      if (
+        this.streamStopRequested ||
+        gen !== this.streamGeneration ||
+        !this.accessToken
+      ) {
+        return;
+      }
+
+      const wsBase = this.apiBase.replace(/^http/, "ws");
+      const seqVal = callbacks.getLastSeq
+        ? callbacks.getLastSeq()
+        : callbacks.lastSeq ?? 0;
+      const seqParam = seqVal > 0 ? `&last_seq=${seqVal}` : "";
+      const ws = new WebSocket(
+        `${wsBase}/api/v1/ws?token=${encodeURIComponent(this.accessToken)}${seqParam}`
+      );
+      this.browserWs = ws;
+
+      let pendingQuotes: Record<string, unknown> = {};
+      let pendingMaxSeq = 0;
+      const flushTimer = window.setInterval(() => {
+        const vals = Object.values(pendingQuotes);
+        if (vals.length > 0) {
+          const seqSnap = pendingMaxSeq > 0 ? pendingMaxSeq : undefined;
+          pendingQuotes = {};
+          pendingMaxSeq = 0;
+          callbacks.onQuoteBatch(vals, seqSnap);
+        }
+      }, 50);
+
+      const pingTimer = window.setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({ op: "ping", ts: new Date().toISOString() })
+          );
+        }
+      }, 25_000);
+
+      const cleanupTimers = () => {
+        window.clearInterval(flushTimer);
+        window.clearInterval(pingTimer);
+      };
+
+      ws.onopen = () => {
+        if (this.browserWs !== ws || this.streamStopRequested) {
+          cleanupTimers();
+          ws.close();
+          return;
+        }
+        this.reconnectAttempt = 0;
+        callbacks.onStatus(true, "Connected");
+        ws.send(
+          JSON.stringify({
+            op: "subscribe",
+            symbols,
+            max_rate_ms: 50,
+          })
+        );
+      };
+
+      ws.onmessage = (ev) => {
+        if (this.browserWs !== ws) return;
+        try {
+          const env = JSON.parse(ev.data) as WsEnvelope;
+          if (env.type === "quote.updated") {
+            const q = env.data as { symbol?: string };
+            if (q?.symbol) {
+              pendingQuotes[q.symbol] = q;
+            }
+            if (typeof env.seq === "number" && env.seq > pendingMaxSeq) {
+              pendingMaxSeq = env.seq;
+            }
+          } else {
+            callbacks.onEnvelope(env);
+          }
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+
+      ws.onerror = () => {
+        // Browser emits onclose right after onerror; reconnect runs in onclose
+      };
+
+      ws.onclose = () => {
+        cleanupTimers();
+        if (this.browserWs !== ws) return;
+        this.browserWs = null;
+        if (this.streamStopRequested || gen !== this.streamGeneration) {
+          callbacks.onStatus(false, "WebSocket disconnected");
+          return;
+        }
+        this.reconnectAttempt += 1;
+        const delayMs = Math.min(
+          10_000,
+          1000 * Math.pow(2, Math.min(this.reconnectAttempt - 1, 3))
+        );
+        callbacks.onStatus(
+          false,
+          `WebSocket disconnected — reconnecting in ${Math.round(delayMs / 1000)}s...`
+        );
+        this.reconnectTimer = window.setTimeout(() => {
+          this.reconnectTimer = null;
+          void connectBrowserWs();
+        }, delayMs);
+      };
     };
 
-    ws.onclose = () => {
-      window.clearInterval(flushTimer);
-      callbacks.onStatus(false, "WebSocket disconnected");
-    };
+    void connectBrowserWs();
   }
 
   stopStream(): void {
+    this.streamStopRequested = true;
+    this.streamGeneration += 1;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.browserWs) {
-      this.browserWs.close();
+      const sock = this.browserWs;
       this.browserWs = null;
+      sock.close();
     }
   }
 }

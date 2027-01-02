@@ -33,6 +33,7 @@ interface TerminalState {
   challengeToken: string | null;
   profile: UserProfile | null;
   wsConnected: boolean;
+  wsState: "connecting" | "live" | "reconnecting" | "offline";
   lastSeq: number;
   loadingSession: boolean;
   sessionError: string | null;
@@ -107,6 +108,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
   challengeToken: null,
   profile: null,
   wsConnected: false,
+  wsState: "offline",
   lastSeq: 0,
   loadingSession: false,
   sessionError: null,
@@ -279,6 +281,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
       refreshToken: null,
       profile: null,
       wsConnected: false,
+      wsState: "offline",
       lastSeq: 0,
       orders: [],
       positions: [],
@@ -318,16 +321,33 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
         positions,
         account,
         executions: history,
+        wsState: "connecting",
         loadingSession: false,
       });
 
-      await get().fetchCandles(get().selectedSymbol, get().selectedTimeframe);
+      void get().fetchCandles(get().selectedSymbol, get().selectedTimeframe);
 
       await apiClient.startStream(
         insts.map((i) => i.symbol),
         {
           lastSeq: get().lastSeq > 0 ? get().lastSeq : undefined,
-          onQuoteBatch: (batch) => {
+          getLastSeq: () => get().lastSeq,
+          refreshAuth: async () => {
+            const rt = get().refreshToken;
+            if (!rt) return null;
+            const refreshed = await apiClient.request<AuthTokensResponse>(
+              "POST",
+              "/auth/refresh",
+              { refresh_token: rt }
+            );
+            set({
+              accessToken: refreshed.access_token,
+              refreshToken: refreshed.refresh_token,
+            });
+            await apiClient.configure(get().apiBase, refreshed.access_token);
+            return refreshed.access_token;
+          },
+          onQuoteBatch: (batch, maxSeq) => {
             const incoming = batch as Quote[];
             set((state) => {
               let changed = false;
@@ -350,11 +370,14 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
                 nextQuotes[q.symbol] = q;
                 changed = true;
               }
-              if (!changed) return state;
+              const nextSeq =
+                maxSeq && maxSeq > state.lastSeq ? maxSeq : state.lastSeq;
+              if (!changed && nextSeq === state.lastSeq) return state;
               // Position P&L & equity arrive strictly from server WS position.updated / account.updated frames
               return {
-                quotes: nextQuotes,
-                prevBid: nextPrev,
+                quotes: changed ? nextQuotes : state.quotes,
+                prevBid: changed ? nextPrev : state.prevBid,
+                lastSeq: nextSeq,
               };
             });
           },
@@ -426,7 +449,14 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
           }
         },
         onStatus: (connected, message) => {
-          set({ wsConnected: connected });
+          set({
+            wsConnected: connected,
+            wsState: connected
+              ? "live"
+              : message.includes("reconnecting")
+              ? "reconnecting"
+              : "offline",
+          });
           get().pushAlert(connected ? "info" : "warn", message);
         },
       }

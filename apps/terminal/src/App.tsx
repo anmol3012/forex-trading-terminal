@@ -82,7 +82,7 @@ export function App() {
     accessToken,
     profile,
     account,
-    wsConnected,
+    wsState,
     loadingSession,
     sessionError,
     compactLayout,
@@ -93,7 +93,7 @@ export function App() {
       accessToken: s.accessToken,
       profile: s.profile,
       account: s.account,
-      wsConnected: s.wsConnected,
+      wsState: s.wsState,
       loadingSession: s.loadingSession,
       sessionError: s.sessionError,
       compactLayout: s.compactLayout,
@@ -146,8 +146,22 @@ export function App() {
           >
             Search (Ctrl+K)
           </button>
-          <span className={`ws-dot ${wsConnected ? "online" : "offline"}`}>
-            {wsConnected ? "LIVE STREAM" : "DISCONNECTED"}
+          <span
+            className={`ws-dot ${
+              wsState === "live"
+                ? "online"
+                : wsState === "connecting" || wsState === "reconnecting"
+                ? "pending"
+                : "offline"
+            }`}
+          >
+            {wsState === "live"
+              ? "LIVE STREAM"
+              : wsState === "connecting"
+              ? "CONNECTING..."
+              : wsState === "reconnecting"
+              ? "RECONNECTING..."
+              : "DISCONNECTED"}
           </span>
         </div>
 
