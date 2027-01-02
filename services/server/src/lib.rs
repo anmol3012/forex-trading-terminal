@@ -67,6 +67,15 @@ pub fn build_router(state: Arc<state::AppState>) -> Router {
         .route("/admin/overview", get(routes::admin_overview))
         .route("/admin/kill-switch", post(routes::admin_kill_switch))
         .route(
+            "/admin/risk-limits",
+            patch(routes::admin_update_risk_limits),
+        )
+        .route("/admin/positions", get(routes::admin_list_positions))
+        .route(
+            "/admin/positions/:id/close",
+            post(routes::admin_force_close_position),
+        )
+        .route(
             "/admin/instruments/:symbol",
             patch(routes::admin_update_instrument),
         )
@@ -586,6 +595,129 @@ mod tests {
             )
             .await?;
         assert_eq!(g_resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn admin_risk_limits_positions_and_rbac_enforced(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let app = test_app().await;
+
+        let trader_login = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"email":"trader@demo.forexpro.local","password":"DemoTrader#2026","device_name":"cli","platform":"android"}"#,
+                    ))?,
+            )
+            .await?;
+        let trader_tokens: LoginResponse = read_json(trader_login).await?;
+        let trader_tok = trader_tokens.access_token.ok_or("missing trader token")?;
+
+        // Trader is forbidden from admin endpoints
+        let forbidden = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/admin/positions")
+                    .header("authorization", format!("Bearer {trader_tok}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+        let admin_login = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"email":"admin@demo.forexpro.local","password":"DemoAdmin#2026","device_name":"admin","platform":"web"}"#,
+                    ))?,
+            )
+            .await?;
+        let admin_tokens: LoginResponse = read_json(admin_login).await?;
+        let admin_tok = admin_tokens.access_token.ok_or("missing admin token")?;
+
+        // Update risk limits
+        let upd_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri("/api/v1/admin/risk-limits")
+                    .header("authorization", format!("Bearer {admin_tok}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"max_total_exposure_lots":"500.00","max_orders_per_minute":250}"#,
+                    ))?,
+            )
+            .await?;
+        assert_eq!(upd_resp.status(), StatusCode::OK);
+        let ov: forexpro_protocol::AdminOverviewDto = read_json(upd_resp).await?;
+        assert_eq!(ov.max_total_exposure_lots, "500.00");
+        assert_eq!(ov.max_orders_per_minute, 250);
+
+        // Allow quote pipeline to emit a fresh tick after CPU-bound Argon2 logins on single-thread test runtime
+        tokio::time::sleep(Duration::from_millis(120)).await;
+
+        // Place an order as trader -> verify admin sees open risk book & can force close
+        let ord_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/orders")
+                    .header("authorization", format!("Bearer {trader_tok}"))
+                    .header("idempotency-key", "adm-pos-1")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"symbol":"EURUSD","side":"buy","type":"market","volume":"0.20"}"#,
+                    ))?,
+            )
+            .await?;
+        let ord_status = ord_resp.status();
+        let ord_body =
+            String::from_utf8_lossy(&axum::body::to_bytes(ord_resp.into_body(), 64 * 1024).await?)
+                .to_string();
+        assert_eq!(
+            ord_status,
+            StatusCode::ACCEPTED,
+            "order rejected: {ord_body}"
+        );
+        tokio::time::sleep(Duration::from_millis(80)).await;
+
+        let pos_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/admin/positions")
+                    .header("authorization", format!("Bearer {admin_tok}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(pos_resp.status(), StatusCode::OK);
+        let positions: Vec<forexpro_protocol::AdminPositionDto> = read_json(pos_resp).await?;
+        assert!(!positions.is_empty());
+
+        let close_resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/admin/positions/{}/close", positions[0].id))
+                    .header("authorization", format!("Bearer {admin_tok}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(close_resp.status(), StatusCode::ACCEPTED);
         Ok(())
     }
 }

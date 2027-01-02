@@ -13,13 +13,14 @@ use chrono::Utc;
 use forexpro_domain::{OrderType, Side, Symbol, TimeInForce, Timeframe, UserRole};
 use forexpro_oms::{OmsError, SubmitOrderCommand};
 use forexpro_protocol::{
-    AccountSummaryDto, AdminOverviewDto, ApiErrorBody, AuditLogDto, AuthConfigResponse,
-    AuthTokensResponse, CandleDto, ClosePositionRequest, ExecutionDto, GoogleLoginRequest,
-    InstrumentDto, KillSwitchRequest, LoginRequest, LoginResponse, LogoutRequest, LpStatusDto,
-    ModifyOrderRequest, ModifyPositionRequest, OrderDto, OrderPreviewRequest, OrderPreviewResponse,
-    PlaceOrderAcceptedResponse, PlaceOrderRequest, PositionDto, QuoteDto, RefreshTokenRequest,
-    RegisterPushTokenRequest, RegisterRequest, SessionDto, StatementResponse, SymbolExposureDto,
-    UpdateInstrumentAdminRequest, UserProfileDto, Verify2faRequest,
+    AccountSummaryDto, AdminOverviewDto, AdminPositionDto, ApiErrorBody, AuditLogDto,
+    AuthConfigResponse, AuthTokensResponse, CandleDto, ClosePositionRequest, ExecutionDto,
+    GoogleLoginRequest, InstrumentDto, KillSwitchRequest, LoginRequest, LoginResponse,
+    LogoutRequest, LpStatusDto, ModifyOrderRequest, ModifyPositionRequest, OrderDto,
+    OrderPreviewRequest, OrderPreviewResponse, PlaceOrderAcceptedResponse, PlaceOrderRequest,
+    PositionDto, QuoteDto, RefreshTokenRequest, RegisterPushTokenRequest, RegisterRequest,
+    SessionDto, StatementResponse, SymbolExposureDto, UpdateInstrumentAdminRequest,
+    UpdateRiskLimitsRequest, UserProfileDto, Verify2faRequest,
 };
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -1498,4 +1499,180 @@ pub async fn admin_audit_log(
         .collect();
     entries.sort_by_key(|a| std::cmp::Reverse(a.id));
     Ok(Json(entries))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/risk-limits",
+    request_body = UpdateRiskLimitsRequest,
+    responses((status = 200, description = "Global risk limits updated", body = AdminOverviewDto)),
+    tag = "Admin"
+)]
+pub async fn admin_update_risk_limits(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<UpdateRiskLimitsRequest>,
+) -> ApiResult<Json<AdminOverviewDto>> {
+    let rid = req_id(&headers);
+    let claims = require_admin(&state, &headers, &rid).await?;
+    let mut cfg = state.oms.risk().config().await;
+
+    if let Some(max_exp) = body.max_total_exposure_lots {
+        if max_exp <= Decimal::ZERO {
+            return Err(err_resp(
+                StatusCode::BAD_REQUEST,
+                "INVALID_RISK_LIMIT",
+                "max_total_exposure_lots must be greater than 0",
+                &rid,
+            ));
+        }
+        cfg.max_total_exposure_lots = max_exp;
+    }
+    if let Some(dev) = body.max_price_deviation_points {
+        if dev <= 0 {
+            return Err(err_resp(
+                StatusCode::BAD_REQUEST,
+                "INVALID_RISK_LIMIT",
+                "max_price_deviation_points must be greater than 0",
+                &rid,
+            ));
+        }
+        cfg.max_price_deviation_points = dev;
+    }
+    if let Some(rate) = body.max_orders_per_minute {
+        if rate == 0 {
+            return Err(err_resp(
+                StatusCode::BAD_REQUEST,
+                "INVALID_RISK_LIMIT",
+                "max_orders_per_minute must be greater than 0",
+                &rid,
+            ));
+        }
+        cfg.max_orders_per_minute = rate;
+    }
+    if let Some(stale) = body.stale_quote_max_age_ms {
+        if stale < 200 {
+            return Err(err_resp(
+                StatusCode::BAD_REQUEST,
+                "INVALID_RISK_LIMIT",
+                "stale_quote_max_age_ms must be at least 200 ms",
+                &rid,
+            ));
+        }
+        cfg.stale_quote_max_age_ms = stale;
+    }
+
+    state.oms.risk().update_config(cfg.clone()).await;
+    state
+        .record_audit(
+            Some(&claims),
+            "UPDATE_RISK_LIMITS",
+            "risk_engine",
+            None,
+            serde_json::json!({
+                "max_total_exposure_lots": cfg.max_total_exposure_lots.to_string(),
+                "max_price_deviation_points": cfg.max_price_deviation_points,
+                "max_orders_per_minute": cfg.max_orders_per_minute,
+                "stale_quote_max_age_ms": cfg.stale_quote_max_age_ms,
+            }),
+        )
+        .await;
+
+    admin_overview(State(state), headers).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/positions",
+    responses((status = 200, description = "All open positions across accounts", body = [AdminPositionDto])),
+    tag = "Admin"
+)]
+pub async fn admin_list_positions(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<AdminPositionDto>>> {
+    let rid = req_id(&headers);
+    let _claims = require_admin(&state, &headers, &rid).await?;
+    let mut raw = state.oms.list_all_open_positions().await;
+    raw.sort_by_key(|p| std::cmp::Reverse(p.opened_at));
+
+    let mut out = Vec::with_capacity(raw.len());
+    for p in &raw {
+        let dto = build_position_dto(&state.oms, p).await;
+        out.push(AdminPositionDto {
+            id: dto.id,
+            account_id: p.account_id.as_str().to_string(),
+            symbol: dto.symbol,
+            side: dto.side,
+            volume: dto.volume,
+            open_price: dto.open_price,
+            current_price: dto.current_price,
+            stop_loss: dto.stop_loss,
+            take_profit: dto.take_profit,
+            unrealized_pnl: dto.unrealized_pnl,
+            opened_at: dto.opened_at,
+        });
+    }
+    Ok(Json(out))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/positions/{id}/close",
+    params(("id" = String, Path, description = "Position ID to force-close")),
+    responses(
+        (status = 202, description = "Admin force close accepted", body = PlaceOrderAcceptedResponse),
+        (status = 404, description = "Position not found", body = ApiErrorBody)
+    ),
+    tag = "Admin"
+)]
+pub async fn admin_force_close_position(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<PlaceOrderAcceptedResponse>)> {
+    let rid = req_id(&headers);
+    let claims = require_admin(&state, &headers, &rid).await?;
+    let pos = state
+        .oms
+        .list_all_open_positions()
+        .await
+        .into_iter()
+        .find(|p| p.id.as_str() == id)
+        .ok_or_else(|| {
+            err_resp(
+                StatusCode::NOT_FOUND,
+                "POSITION_NOT_FOUND",
+                format!("Open position {id} not found"),
+                &rid,
+            )
+        })?;
+
+    let order = state
+        .oms
+        .close_position(pos.account_id.as_str(), pos.id.as_str(), None)
+        .await
+        .map_err(|e| map_oms_err(e, &rid))?;
+
+    state
+        .record_audit(
+            Some(&claims),
+            "ADMIN_FORCE_CLOSE",
+            "position",
+            Some(id),
+            serde_json::json!({
+                "account_id": pos.account_id.as_str(),
+                "symbol": pos.symbol.to_string(),
+                "volume": pos.volume.to_string(),
+            }),
+        )
+        .await;
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(PlaceOrderAcceptedResponse {
+            order_id: order.id.as_str().to_string(),
+            status: order.status.to_string(),
+        }),
+    ))
 }

@@ -147,6 +147,100 @@
         }
       }
     },
+    "/api/v1/admin/positions": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_list_positions",
+        "responses": {
+          "200": {
+            "description": "All open positions across accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminPositionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/positions/{id}/close": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_force_close_position",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Position ID to force-close",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Admin force close accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOrderAcceptedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Position not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/risk-limits": {
+      "patch": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "admin_update_risk_limits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRiskLimitsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Global risk limits updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/2fa": {
       "post": {
         "tags": [
@@ -1091,6 +1185,62 @@
             "items": {
               "$ref": "#/components/schemas/SymbolExposureDto"
             }
+          }
+        }
+      },
+      "AdminPositionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "symbol",
+          "side",
+          "volume",
+          "open_price",
+          "current_price",
+          "unrealized_pnl",
+          "opened_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "current_price": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "open_price": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "side": {
+            "type": "string"
+          },
+          "stop_loss": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "take_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unrealized_pnl": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "string"
           }
         }
       },
@@ -2103,6 +2253,40 @@
               "boolean",
               "null"
             ]
+          }
+        }
+      },
+      "UpdateRiskLimitsRequest": {
+        "type": "object",
+        "properties": {
+          "max_orders_per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_price_deviation_points": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_total_exposure_lots": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stale_quote_max_age_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
